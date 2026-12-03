@@ -311,6 +311,19 @@ declare const Schema: Schemastery.Static;
  */
 declare const PREVIEW_MODES: readonly ["manual", "auto", "off"];
 type PreviewMode = (typeof PREVIEW_MODES)[number];
+/**
+ * Where a document is rendered.
+ *
+ * - `conversation` (default): the session's own view area. The plugin registers
+ *   a `conversation.view` entry (the "文档" tab beside Chat) only under this
+ *   setting; a file opened while that view is showing is handed to it instead
+ *   of a sidebar tab, and every opened document is mirrored there so switching
+ *   to the view later shows it.
+ * - `sidebar`: the right column only, as before 1.1.0. No view entry is
+ *   registered, so nothing takes space in the conversation header.
+ */
+declare const RENDER_SURFACES: readonly ["sidebar", "conversation"];
+type RenderSurface = (typeof RENDER_SURFACES)[number];
 /** dsh tab bands, highest first: `extension` > `builtin` > `fallback`. */
 declare const PRIORITY_BANDS: readonly ["extension", "builtin", "fallback"];
 type PriorityBand = (typeof PRIORITY_BANDS)[number];
@@ -324,7 +337,7 @@ declare const inject: string[];
 interface Config {
   /**
    * 额外允许的工作区根目录；空值表示完全跟随 dsh 自己报告的根
-   * （session 地址用 `session.header.cwd`，其余用 `sandboxPolicy.workspaceRoot`）。
+   * （session 地址用所属会话的工作目录，其余用当前打开会话的工作区，其次 sandbox 根）。
    * 多个根用 `;` 或 `,` 分隔。
    */
   workspaceRoot: Volatile<string>;
@@ -339,6 +352,11 @@ interface Config {
    * `auto` 额外注册标签页类型（按 `priority` 竞争）；`off` 什么都不注册。
    */
   mode: Volatile<PreviewMode>;
+  /**
+   * 渲染位置：`conversation`（默认）在会话视图区域——浏览器半边注册一个「文档」视图（与「对话」并列），
+   * 该视图显示时打开的文档会交给它渲染，而不是开右侧栏标签页；`sidebar` 始终在右侧栏，不注册该视图。
+   */
+  surface: Volatile<RenderSurface>;
   /** `auto` 下的竞争档位：`extension` > `builtin` > `fallback`。 */
   priority: Volatile<PriorityBand>;
   /** 预览页里的「预览方式」选择是否按扩展名记住（默认记住）。 */
@@ -356,6 +374,7 @@ declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
   maxPreviewBytes: Schema<number, number, "volatile-defined">;
   tokenTtlMs: Schema<number, number, "volatile-defined">;
   mode: Schema<"auto" | "manual" | "off", "auto" | "manual" | "off", "volatile-defined">;
+  surface: Schema<"sidebar" | "conversation", "sidebar" | "conversation", "volatile-defined">;
   priority: Schema<"extension" | "builtin" | "fallback", "extension" | "builtin" | "fallback", "volatile-defined">;
   rememberChoice: Schema<boolean, boolean, "volatile-defined">;
   debug: Schema<boolean, boolean, "volatile-defined">;
@@ -365,6 +384,7 @@ declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
   maxPreviewBytes: Schema<number, number, "volatile-defined">;
   tokenTtlMs: Schema<number, number, "volatile-defined">;
   mode: Schema<"auto" | "manual" | "off", "auto" | "manual" | "off", "volatile-defined">;
+  surface: Schema<"sidebar" | "conversation", "sidebar" | "conversation", "volatile-defined">;
   priority: Schema<"extension" | "builtin" | "fallback", "extension" | "builtin" | "fallback", "volatile-defined">;
   rememberChoice: Schema<boolean, boolean, "volatile-defined">;
   debug: Schema<boolean, boolean, "volatile-defined">;

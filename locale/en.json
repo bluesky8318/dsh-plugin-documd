@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "docu.md Preview",
-    "description": "Preview Markdown, code and diagrams in the right sidebar with the docu.md rendering engine."
+    "description": "Preview Markdown, code and diagrams with the docu.md rendering engine — in the right sidebar or in the conversation view."
   },
   "unsupported": {
     "title": "This file type is not previewed yet",

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "docu.md 预览",
-    "description": "在右侧栏用 docu.md 渲染引擎预览 Markdown、代码与图表。"
+    "description": "用 docu.md 渲染引擎预览 Markdown、代码与图表——在右侧栏或会话视图区域。"
   },
   "unsupported": {
     "title": "暂不支持预览该文件类型",

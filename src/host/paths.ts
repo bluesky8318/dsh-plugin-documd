@@ -5,12 +5,13 @@
  *   - the resolved file must exist and be a regular file;
  *   - its realpath must sit inside one of the roots that apply to the request.
  *
- * Roots are **per address scope**, mirroring dsh itself
+ * Roots follow the session that authorizes the read, mirroring dsh itself
  * (`@deepseek-ai/dsh-api-workspace-files`): a `session` address names a live
- * session whose workspace is `session.header.cwd`, falling back to
- * `sandboxPolicy.workspaceRoot`; an `absolute` address uses the deployment
- * default. Relative paths are joined to those roots, absolute ones are used
- * verbatim.
+ * session whose workspace is its cwd, falling back to `sandboxPolicy.workspaceRoot`;
+ * an `absolute` address carries no session (dsh's own file provider refuses to
+ * read one), so it is accepted only inside the workspace of a session that is
+ * open right now, or the deployment root. Relative paths are joined to those
+ * roots, absolute ones are used verbatim — and still have to be inside them.
  *
  * Comparison normalizes both sides (`path.resolve`, which is case-insensitive
  * for drive letters on Windows) and additionally compares against the
@@ -54,23 +55,27 @@ export interface PathAttempt {
   readonly contained?: boolean
 }
 
-/** The full chain behind one resolution: what came in, what was tried, what won. */
-export interface PathTrace {
-  readonly requested: string
+/** Address scope of a request, as `parseFileAddress` reports it. */
+export type FileScope = 'session' | 'absolute'
+
+/** What scopes a resolve or a root lookup: the session that authorizes the read. */
+export interface RootRequest {
+  /** The session named by a `session` address, or the one the caller opened the file from. */
   readonly sessionId?: string
-  readonly roots: readonly string[]
-  readonly candidates: readonly string[]
-  readonly attempts: readonly PathAttempt[]
-  readonly outcome: 'resolved' | 'outside' | 'missing'
+  /** Scope of the address the path came from. */
+  readonly scope: FileScope
 }
 
+/** The request every unscoped lookup falls back to. */
+const UNSCOPED: RootRequest = { scope: 'absolute' }
+
 /**
- * Resolve the roots that apply to one address scope.
+ * Resolve the roots that apply to one request.
  *
- * @param sessionId - the session named by a `session` address, if any.
- * @returns absolute roots; an empty result means "use the deployment default".
+ * @param request - the session (if any) and scope of the address.
+ * @returns absolute roots, or a promise of them; an empty result means "use the deployment default".
  */
-export type RootResolver = (sessionId: string | undefined) => readonly string[]
+export type RootResolver = (request: RootRequest) => readonly string[] | Promise<readonly string[]>
 
 /**
  * Is `target` at or below `root` after normalizing both?
@@ -89,51 +94,55 @@ function splitRoots(raw: string): string[] {
 }
 
 /**
- * Resolve file requests against the roots that apply to their address scope.
+ * Resolve file requests against the roots that apply to their request.
  *
  * `workspaceRoot` in the config is an optional extra root list (`;`/`,`
  * separated); an empty value means "use what dsh reports", which is the
- * session cwd for session addresses and `sandboxPolicy.workspaceRoot` /
- * `process.cwd()` otherwise.
+ * session workspace for session addresses and the open sessions' workspaces
+ * (then the deployment root) otherwise.
  */
 export class WorkspacePaths {
   /** Raw configured value, re-read on each resolve so settings edits apply live. */
   private readonly readRootConfig: () => string
-  /** Host-provided roots, keyed by the session an address names. */
-  private readonly rootsForSession: RootResolver | undefined
+  /** Host-provided roots for the session and scope of a request. */
+  private readonly rootsFor: RootResolver | undefined
 
-  constructor(readRootConfig: () => string, rootsForSession?: RootResolver) {
+  constructor(readRootConfig: () => string, rootsFor?: RootResolver) {
     this.readRootConfig = readRootConfig
-    this.rootsForSession = rootsForSession
+    this.rootsFor = rootsFor
   }
 
   /**
-   * The roots in force for one address scope, absolute and normalized.
-   * @param sessionId - the session named by the address, if any.
+   * The roots in force for one request, absolute and normalized.
+   * @param request - the session and scope the request is scoped by.
    * @returns every applicable root, in priority order (session first).
    */
-  roots(sessionId?: string): string[] {
-    const provided = this.rootsForSession?.(sessionId) ?? []
+  async roots(request: RootRequest = UNSCOPED): Promise<string[]> {
+    const provided = (await this.rootsFor?.(request)) ?? []
     const configured = splitRoots(this.readRootConfig())
-    const combined = [...provided, ...configured]
+    const combined = [...provided, ...configured].filter((entry) => typeof entry === 'string' && entry !== '')
     if (combined.length === 0) combined.push(process.cwd())
     return [...new Set(combined.map((entry) => path.resolve(entry)))]
   }
 
   /**
    * Resolve one requested path.
-   * @param requested - workspace-relative (session scope) or absolute (absolute scope).
-   * @param sessionId - the session named by a session-scoped address.
+   * @param requested - workspace-relative (session scope) or absolute path.
+   * @param request - the session and scope the path belongs to.
    * @param trace - optional array that receives the candidate attempts.
    * @returns the contained file.
    * @throws OutsideWorkspaceError when the resolved path escapes every root.
    * @throws MissingFileError when the target is absent or not a regular file.
    */
-  async resolve(requested: string, sessionId?: string, trace?: PathAttempt[]): Promise<ResolvedFile> {
+  async resolve(
+    requested: string,
+    request: RootRequest = UNSCOPED,
+    trace?: PathAttempt[],
+  ): Promise<ResolvedFile> {
     const cleaned = requested.replace(/\\/g, '/')
     if (!cleaned || cleaned.includes('\0')) throw new MissingFileError('empty path')
 
-    const roots = this.roots(sessionId)
+    const roots = await this.roots(request)
     const candidates = path.isAbsolute(cleaned)
       ? [path.resolve(cleaned)]
       : roots.map((root) => path.resolve(root, cleaned))

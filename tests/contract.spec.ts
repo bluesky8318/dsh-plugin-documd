@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CONVERSATION_VIEW_ID,
+  RENDER_SURFACES,
   THEME_DARK,
   THEME_LIGHT,
   basenameOf,
   classifyPath,
   extensionOf,
+  fileAddressForPath,
   formatFileAddress,
+  isRenderSurface,
   parseFileAddress,
   patternsForCategory,
   resolveThemeId,
@@ -153,6 +157,50 @@ describe('patterns and addresses', () => {
       'dsh-resource://file/absolute/C:/b%20c/d.md',
     )
     expect(formatFileAddress('not-an-address', 'a.md')).toBeUndefined()
+  })
+})
+
+describe('render surface', () => {
+  it('offers the sidebar and the conversation view, defaulting to the sidebar', () => {
+    expect(RENDER_SURFACES).toEqual(['sidebar', 'conversation'])
+    expect(isRenderSurface('sidebar')).toBe(true)
+    expect(isRenderSurface('conversation')).toBe(true)
+    expect(isRenderSurface('float')).toBe(false)
+    expect(isRenderSurface(undefined)).toBe(false)
+  })
+
+  it('pins the conversation view id the host persists per session', () => {
+    expect(CONVERSATION_VIEW_ID).toBe('documd')
+  })
+})
+
+describe('fileAddressForPath', () => {
+  it('scopes a relative path to the session workspace', () => {
+    expect(fileAddressForPath('s1', 'docs/guide.md')).toBe(
+      'dsh-resource://file/session/s1/docs/guide.md',
+    )
+    expect(fileAddressForPath('s 1', './a b/c.md')).toBe('dsh-resource://file/session/s%201/a%20b/c.md')
+  })
+
+  it('keeps an absolute path inside the session address, so the session vouches for it', () => {
+    expect(fileAddressForPath('s1', '/Users/me/a.md')).toBe('dsh-resource://file/session/s1//Users/me/a.md')
+    expect(fileAddressForPath('s1', 'C:\\work\\a.md')).toBe('dsh-resource://file/session/s1/C:/work/a.md')
+    expect(parseFileAddress('dsh-resource://file/session/s1/C:/work/a.md')?.path).toBe('C:/work/a.md')
+    expect(parseFileAddress('dsh-resource://file/session/s1//Users/me/a.md')).toEqual({
+      scope: 'session',
+      sessionId: 's1',
+      path: '/Users/me/a.md',
+    })
+  })
+
+  it('falls back to the session-less scope only without a session', () => {
+    expect(fileAddressForPath('', '/Users/me/a.md')).toBe('dsh-resource://file/absolute/Users/me/a.md')
+  })
+
+  it('round-trips through parseFileAddress and keeps the viewer classification', () => {
+    const address = fileAddressForPath('s1', 'README.md')
+    expect(parseFileAddress(address)).toEqual({ scope: 'session', sessionId: 's1', path: 'README.md' })
+    expect(classifyPath(parseFileAddress(address)?.path ?? '')).toBe('viewer')
   })
 })
 

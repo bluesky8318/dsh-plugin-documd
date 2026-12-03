@@ -4,9 +4,15 @@
     - id: dsh-plugin-documd
       name: dsh-plugin-documd
       config:
-        # 预览策略：manual（默认，不抢右侧栏 tab，只出现在官方“打开方式”下拉里）、
-        # auto（按 priority 抢 tab）、off（不注册任何预览入口，等于停用本插件）。
+        # 预览策略：manual（默认，只在会话顶部的「文档」视图、文件树右键菜单
+        # “用 docu.md 阅读”和官方“打开方式”下拉里出现，不抢文件点击）、
+        # auto（按 priority 接管 markdown / 代码 / 图表 / PDF / 图片的文件点击）、
+        # off（不注册任何预览入口，等于停用本插件）。
         mode: manual
+        # 渲染位置：conversation（默认，会话顶部的「文档」视图；该视图显示时打开的文件
+        # 直接在里面渲染并收起右侧栏标签页；显示的是别的视图时仍在右侧栏渲染并给出提示）、
+        # sidebar（始终在右侧栏开标签页）。
+        surface: conversation
         # auto 模式下的竞争档位：extension > builtin > fallback。默认 builtin，
         # 保证不会无条件压过将来安装的其它 extension 级预览插件。
         priority: builtin

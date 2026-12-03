@@ -4,7 +4,7 @@
  * | route | purpose |
  * | --- | --- |
  * | `GET /docu-preview/viewer/*` | the static docu.md viewer bundle |
- * | `POST /docu-preview/api/session` | issue a per-tab token for one file address |
+ * | `POST /docu-preview/api/session` | issue a per-tab token for one file address (`{ address, dark, sessionId? }`) |
  * | `DELETE /docu-preview/api/session` | revoke a token when the tab closes |
  * | `GET /docu-preview/api/theme` | resolve the viewer theme id for light/dark |
  * | `GET /docu-preview/api/file` | document text (JSON) |
@@ -12,10 +12,18 @@
  * | `GET /docu-preview/api/asset/<token>/<dir>/<name>` | relative image/asset rewrite target |
  * | `GET /docu-preview/api/options` | preview mode/priority the client half registers with |
  * | `GET /docu-preview/api/diagnostics` | the raw resolve chain (only when `debug: true`) |
+ * | `POST /docu-preview/api/client-log` | same-origin client trace events (ring buffer) |
+ * | `GET /docu-preview/api/client-log` | the client trace (only when `debug: true`) |
  *
  * Everything is same-origin: the browser half and the viewer iframe both live on
  * the dsh web origin, so no CORS headers are emitted and cross-site POSTs are
  * rejected by the Origin check below.
+ *
+ * Files are only ever read inside a workspace dsh itself reports for the
+ * request: a `session` address names its session, and any other address (or an
+ * address that carries none) is authorized by the open tab's session, sent as
+ * the `sessionId` hint, else by the workspaces of the sessions that are open
+ * right now. `WorkspacePaths` enforces the containment on the real path.
  *
  * @module dsh-plugin-documd/host/routes
  */
@@ -31,9 +39,11 @@ import {
   parseFileAddress,
   resolveThemeId,
   type ApiErrorBody,
+  type FileAddress,
   type FileResponse,
   type PreviewMode,
   type PriorityBand,
+  type RenderSurface,
   type SessionResponse,
 } from '../shared/contract'
 import {
@@ -43,21 +53,51 @@ import {
   mimeFor,
   parseRange,
   type PathAttempt,
+  type RootRequest,
   type RootResolver,
 } from './paths'
 import { TokenStore } from './tokens'
+
+/** An address plus the session that asked for it, before any path is touched. */
+interface ScopedAddress {
+  readonly address: string
+  readonly parsed: FileAddress
+  readonly scope: RootRequest
+}
+
+/**
+ * Scope an address to the session that may read it.
+ *
+ * A `session` address is authorized by the session it names. Anything else is
+ * authorized by the `sessionId` hint — the session whose tab or view is asking
+ * — so an absolute path opened from a session is checked against that
+ * session's workspace, not against the deployment default.
+ */
+function scopeAddress(address: string, parsed: FileAddress, hint: string | undefined): ScopedAddress {
+  if (parsed.scope === 'session') {
+    return { address, parsed, scope: { scope: 'session', sessionId: parsed.sessionId } }
+  }
+  const sessionId = hint || undefined
+  return {
+    address,
+    parsed,
+    scope: sessionId ? { scope: 'absolute', sessionId } : { scope: 'absolute' },
+  }
+}
 
 /** Settings read at request time, so GUI edits apply without a reload. */
 export interface RoutesOptions {
   /** Absolute directory holding the built viewer (`assets/viewer`). */
   readonly viewerRoot: string
   readonly workspaceRoot: () => string
-  /** Roots dsh reports for a session (cwd), falling back to the deployment root. */
-  readonly rootForSession: RootResolver
+  /** Roots dsh reports for a request: its session's workspace, else the deployment default. */
+  readonly rootFor: RootResolver
   readonly maxPreviewBytes: () => number
   readonly tokenTtlMs: () => number
   readonly themeId: () => string
   readonly mode: () => PreviewMode
+  /** Where documents render: the right column or the conversation view. */
+  readonly surface: () => RenderSurface
   readonly priority: () => PriorityBand
   readonly rememberChoice: () => boolean
   readonly debug: () => boolean
@@ -75,8 +115,8 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload)
 }
 
-function sendError(res: ServerResponse, status: number, error: string, message: string): void {
-  const body: ApiErrorBody = { error, message }
+function sendError(res: ServerResponse, status: number, error: string, message: string, extra: { roots?: readonly string[] } = {}): void {
+  const body: ApiErrorBody = { error, message, ...(extra.roots ? { roots: extra.roots } : {}) }
   sendJson(res, status, body)
 }
 
@@ -131,7 +171,7 @@ export function createRoutes(options: RoutesOptions): {
   paths: WorkspacePaths
 } {
   const tokens = new TokenStore()
-  const paths = new WorkspacePaths(options.workspaceRoot, options.rootForSession)
+  const paths = new WorkspacePaths(options.workspaceRoot, options.rootFor)
 
   /**
    * Ring buffer of the client/viewer timing reports (`POST /api/metrics`).
@@ -140,7 +180,22 @@ export function createRoutes(options: RoutesOptions): {
    * be reported with numbers instead of "feels slow".
    */
   const metrics: Array<Record<string, unknown>> = []
+  /**
+   * Ring buffer of the client half's trace events (`POST /api/client-log`):
+   * lifecycle, registration, hand-off and render decisions, so a bug report
+   * from a GUI this plugin's author cannot reach can still be read through
+   * `GET /api/client-log` while `debug: true`.
+   */
+  const clientLog: Array<Record<string, unknown>> = []
   const METRICS_KEEP = 8
+  const CLIENT_LOG_KEEP = 400
+  /**
+   * A persistent frame (the conversation view, a tab) reloads documents
+   * without reloading its iframe, and a viewer that ignores the per-document
+   * token keeps the one it was loaded with. Six hours covers a working
+   * session; the token still only opens files inside the session's workspace.
+   */
+  const FRAME_TOKEN_TTL_MS = 6 * 60 * 60 * 1000
 
   async function serveViewerAsset(
     relative: string,
@@ -222,13 +277,17 @@ export function createRoutes(options: RoutesOptions): {
     const parsed = parseFileAddress(address)
     if (!parsed) return sendError(res, 400, 'bad_address', 'not a dsh-resource://file/ address')
 
-    const sessionId = parsed.scope === 'session' ? parsed.sessionId : undefined
+    // The tab/view's own session authorizes absolute addresses; only trust a hint
+    // that names a real session (the resolver falls back when it does not know it).
+    const hint = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+    const scope = scopeAddress(address, parsed, hint || undefined).scope
+    const sessionId = scope.sessionId
     const trace: PathAttempt[] = []
     let resolved
     try {
-      resolved = await paths.resolve(parsed.path, sessionId, trace)
+      resolved = await paths.resolve(parsed.path, scope, trace)
     } catch (error) {
-      return sendPathError(res, error, { address, sessionId, trace })
+      return sendPathError(res, error, { address, scope, trace })
     }
 
     if (options.debug()) {
@@ -238,7 +297,7 @@ export function createRoutes(options: RoutesOptions): {
         scope: parsed.scope,
         sessionId,
         path: parsed.path,
-        roots: paths.roots(sessionId),
+        roots: await paths.roots(scope),
         trace,
         realPath: resolved.realPath,
       }))
@@ -255,7 +314,8 @@ export function createRoutes(options: RoutesOptions): {
     }
 
     const filename = path.posix.basename(parsed.path.replace(/\\/g, '/'))
-    const record = tokens.issue(resolved.displayPath, filename, options.tokenTtlMs(), sessionId)
+    const ttlMs = body.frame === true ? Math.max(options.tokenTtlMs(), FRAME_TOKEN_TTL_MS) : options.tokenTtlMs()
+    const record = tokens.issue(resolved.displayPath, filename, ttlMs, scope)
     const session: SessionResponse = {
       token: record.token,
       path: resolved.displayPath,
@@ -278,9 +338,9 @@ export function createRoutes(options: RoutesOptions): {
     const trace: PathAttempt[] = []
     let resolved
     try {
-      resolved = await paths.resolve(requested, record.sessionId, trace)
+      resolved = await paths.resolve(requested, record.scope, trace)
     } catch (error) {
-      return sendPathError(res, error, { address: record.path, sessionId: record.sessionId, trace })
+      return sendPathError(res, error, { address: record.path, scope: record.scope, trace })
     }
 
     const limit = Math.max(1, options.maxPreviewBytes())
@@ -336,9 +396,9 @@ export function createRoutes(options: RoutesOptions): {
     const trace: PathAttempt[] = []
     let resolved
     try {
-      resolved = await paths.resolve(requested, record.sessionId, trace)
+      resolved = await paths.resolve(requested, record.scope, trace)
     } catch (error) {
-      return sendPathError(res, error, { address: record.path, sessionId: record.sessionId, trace })
+      return sendPathError(res, error, { address: record.path, scope: record.scope, trace })
     }
 
     const range = parseRange(req.headers.range, resolved.size)
@@ -363,23 +423,26 @@ export function createRoutes(options: RoutesOptions): {
     createReadStream(resolved.realPath).pipe(res)
   }
 
-  function sendPathError(
+  async function sendPathError(
     res: ServerResponse,
     error: unknown,
-    context?: { address: string; sessionId: string | undefined; trace: PathAttempt[] },
-  ): void {
+    context?: { address: string; scope: RootRequest; trace: PathAttempt[] },
+  ): Promise<void> {
+    const roots = context ? await paths.roots(context.scope) : await paths.roots()
     if (context && options.debug()) {
       options.log(JSON.stringify({
         event: 'resolve_failed',
         address: context.address,
-        sessionId: context.sessionId,
-        roots: paths.roots(context.sessionId),
+        sessionId: context.scope.sessionId,
+        roots,
         trace: context.trace,
         error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
       }))
     }
     if (error instanceof OutsideWorkspaceError) {
-      sendError(res, 403, 'outside_workspace', error.message)
+      // The roots travel with the refusal so the client can say WHERE the file
+      // would have to live; they are the user's own workspace paths.
+      sendError(res, 403, 'outside_workspace', error.message, { roots })
       return
     }
     if (error instanceof MissingFileError) {
@@ -393,9 +456,11 @@ export function createRoutes(options: RoutesOptions): {
   function handleOptions(res: ServerResponse): void {
     sendJson(res, 200, {
       mode: options.mode(),
+      surface: options.surface(),
       priority: options.priority(),
       rememberChoice: options.rememberChoice(),
       assetVersion: ASSET_VERSION,
+      debug: options.debug(),
     })
   }
 
@@ -413,16 +478,20 @@ export function createRoutes(options: RoutesOptions): {
     const address = url.searchParams.get('address') ?? ''
     const parsed = address ? parseFileAddress(address) : undefined
     const requested = parsed?.path ?? url.searchParams.get('path') ?? ''
-    const sessionId = parsed?.scope === 'session'
-      ? parsed.sessionId
-      : url.searchParams.get('session') ?? undefined
+    const hinted = url.searchParams.get('session') ?? undefined
+    const scope: RootRequest = parsed?.scope === 'session'
+      ? { scope: 'session', sessionId: parsed.sessionId }
+      : hinted
+        ? { scope: 'absolute', sessionId: hinted }
+        : { scope: 'absolute' }
+    const sessionId = scope.sessionId
     if (!requested) return sendError(res, 400, 'bad_path', 'address or path is required')
 
     const trace: PathAttempt[] = []
     let outcome: 'resolved' | 'outside' | 'missing' = 'missing'
     let realPath: string | undefined
     try {
-      const resolved = await paths.resolve(requested, sessionId, trace)
+      const resolved = await paths.resolve(requested, scope, trace)
       outcome = 'resolved'
       realPath = resolved.realPath
     } catch (error) {
@@ -435,7 +504,7 @@ export function createRoutes(options: RoutesOptions): {
       scope: parsed?.scope,
       sessionId,
       requested,
-      roots: paths.roots(sessionId),
+      roots: await paths.roots(scope),
       trace,
       realPath,
       assetVersion: ASSET_VERSION,
@@ -463,6 +532,34 @@ export function createRoutes(options: RoutesOptions): {
     sendJson(res, 200, { ok: true, kept: metrics.length, debug: options.debug() })
   }
 
+  /** `POST /api/client-log` — append client trace events; `GET` reads them while debugging. */
+  async function handleClientLog(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.method === 'GET') {
+      if (!options.debug()) return sendError(res, 404, 'not_found', 'the client log is disabled (set debug: true)')
+      return sendJson(res, 200, { events: clientLog, debug: options.debug() })
+    }
+    if (req.method !== 'POST') return sendError(res, 405, 'method_not_allowed', 'use GET or POST')
+    if (!sameOrigin(req)) return sendError(res, 403, 'bad_origin', 'client events must come from the app origin')
+
+    let body: unknown
+    try {
+      body = await readJsonBody(req)
+    } catch {
+      body = undefined
+    }
+    const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : undefined
+    const event = typeof record?.event === 'string' ? record.event.slice(0, 80) : 'unknown'
+    let detail: unknown = record?.detail
+    try {
+      detail = JSON.parse(JSON.stringify(detail ?? null))
+    } catch {
+      detail = String(detail)
+    }
+    clientLog.push({ at: Date.now(), event, detail })
+    while (clientLog.length > CLIENT_LOG_KEEP) clientLog.shift()
+    sendJson(res, 200, { ok: true, kept: clientLog.length })
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const rawUrl = req.url ?? '/'
     const parsed = new URL(rawUrl, `http://${req.headers.host ?? '127.0.0.1'}`)
@@ -479,6 +576,9 @@ export function createRoutes(options: RoutesOptions): {
     }
     if (pathname === `${API_PREFIX}/metrics`) {
       return handleMetrics(req, res)
+    }
+    if (pathname === `${API_PREFIX}/client-log`) {
+      return handleClientLog(req, res)
     }
     if (pathname === `${API_PREFIX}/options`) {
       if (req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'use GET')

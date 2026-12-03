@@ -26,7 +26,7 @@ export const VIEWER_PREFIX = `${ROUTE_PREFIX}/viewer`
  * with `immutable` cache headers, so a version bump is what invalidates the
  * 3.7 MB `viewer.js` instead of a revalidation on every tab open.
  */
-export const ASSET_VERSION = '1.0.1'
+export const ASSET_VERSION = '1.1.0'
 
 /** Absolute path of a versioned viewer asset, e.g. `index.html`. */
 export function viewerAssetPath(relative = 'index.html', version: string = ASSET_VERSION): string {
@@ -69,6 +69,28 @@ export const DOCUMENT_BODY_ID = `${PLUGIN_ID}/viewer`
 export const PREVIEW_MODES = ['manual', 'auto', 'off'] as const
 export type PreviewMode = (typeof PREVIEW_MODES)[number]
 export const DEFAULT_PREVIEW_MODE: PreviewMode = 'manual'
+
+/**
+ * Where a document is rendered.
+ *
+ * - `conversation` (default): the session's own view area. The plugin registers
+ *   a `conversation.view` entry (the "文档" tab beside Chat) only under this
+ *   setting; a file opened while that view is showing is handed to it instead
+ *   of a sidebar tab, and every opened document is mirrored there so switching
+ *   to the view later shows it.
+ * - `sidebar`: the right column only, as before 1.1.0. No view entry is
+ *   registered, so nothing takes space in the conversation header.
+ */
+export const RENDER_SURFACES = ['sidebar', 'conversation'] as const
+export type RenderSurface = (typeof RENDER_SURFACES)[number]
+export const DEFAULT_RENDER_SURFACE: RenderSurface = 'conversation'
+
+/**
+ * `conversation.view` list entry id of this plugin's document view. The host
+ * persists the selected view per session under this id, so it must stay
+ * stable across releases.
+ */
+export const CONVERSATION_VIEW_ID = 'documd'
 
 /** dsh tab bands, highest first: `extension` > `builtin` > `fallback`. */
 export const PRIORITY_BANDS = ['extension', 'builtin', 'fallback'] as const
@@ -299,6 +321,39 @@ export function isPriorityBand(value: unknown): value is PriorityBand {
   return typeof value === 'string' && (PRIORITY_BANDS as readonly string[]).includes(value)
 }
 
+/** @returns whether the string is a render surface. */
+export function isRenderSurface(value: unknown): value is RenderSurface {
+  return typeof value === 'string' && (RENDER_SURFACES as readonly string[]).includes(value)
+}
+
+/**
+ * Build the file address of a workspace path the way dsh itself does
+ * (`fileAddressFor` in `@deepseek-ai/dsh-util-workspace-path`).
+ *
+ * A file address must name the session that authorizes the read: dsh's own file
+ * provider refuses the session-less `absolute` form. So with a session, the path
+ * becomes a `session` address — relative when it is workspace-relative, absolute
+ * (`…/session/<id>//Users/me/a.md`, official grammar) when the path is absolute.
+ * The `absolute` scope is only used without a session.
+ *
+ * @param sessionId - the session whose workspace the path belongs to.
+ * @param path - workspace-relative or absolute path (either separator).
+ * @returns a `dsh-resource://file/…` address.
+ */
+export function fileAddressForPath(sessionId: string, path: string): string {
+  const normalized = path.replace(/\\/g, '/').trim()
+  const encoded = normalized
+    .split('/')
+    .filter((segment) => segment !== '' && segment !== '.')
+    .map((segment) => (/^[A-Za-z]:$/.test(segment) ? segment : encodeURIComponent(segment)))
+    .join('/')
+  if (!sessionId) return `${FILE_ADDRESS_PREFIX}absolute/${encoded}`
+  // A rooted path keeps its leading slash after the session id, which is how
+  // the official parser reads it back (`…/session/<id>//Users/me/a.md`); a
+  // drive path has none to keep (`…/session/<id>/C:/work/a.md`).
+  return `${FILE_ADDRESS_PREFIX}session/${encodeURIComponent(sessionId)}/${normalized.startsWith('/') ? '/' : ''}${encoded}`
+}
+
 /** Tab kinds this plugin owns; used to filter itself out of the switch list. */
 export const OWN_KINDS: readonly string[] = [VIEWER_KIND, NATIVE_KIND, UNSUPPORTED_KIND]
 
@@ -352,4 +407,6 @@ export interface FileResponse {
 export interface ApiErrorBody {
   readonly error: string
   readonly message: string
+  /** For `outside_workspace`: the roots the file would have to be inside. */
+  readonly roots?: readonly string[]
 }

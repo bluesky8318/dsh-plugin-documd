@@ -67,7 +67,9 @@ describe('WorkspacePaths', () => {
 
 describe('WorkspacePaths equivalence rules', () => {
   const paths = () => new WorkspacePaths(() => root)
-  const sessionRoots = (sessionId: string | undefined) => (sessionId === 'live' ? [root] : [])
+  const LIVE = { scope: 'session', sessionId: 'live' } as const
+  const sessionRoots = (request: { scope: string; sessionId?: string }) =>
+    (request.scope === 'session' && request.sessionId === 'live' ? [root] : [])
 
   beforeAll(() => {
     fs.writeFileSync(path.join(root, 'docs', '中文 空格.md'), '# 中文\n')
@@ -75,14 +77,16 @@ describe('WorkspacePaths equivalence rules', () => {
 
   it('uses the session workspace for a session address', async () => {
     const scoped = new WorkspacePaths(() => '', sessionRoots)
-    const resolved = await scoped.resolve('docs/中文 空格.md', 'live')
+    const resolved = await scoped.resolve('docs/中文 空格.md', LIVE)
     expect(resolved.displayPath).toBe('docs/中文 空格.md')
-    expect(scoped.roots('live')).toEqual([path.resolve(root)])
+    await expect(scoped.roots(LIVE)).resolves.toEqual([path.resolve(root)])
   })
 
   it('does not leak the session root to another session', async () => {
     const scoped = new WorkspacePaths(() => '', sessionRoots)
-    await expect(scoped.resolve('docs/a.md', 'other')).rejects.toBeInstanceOf(MissingFileError)
+    await expect(scoped.resolve('docs/a.md', { scope: 'session', sessionId: 'other' })).rejects.toBeInstanceOf(MissingFileError)
+    // The same file without any session is not looked up in that workspace.
+    await expect(scoped.resolve('docs/a.md')).rejects.toBeInstanceOf(MissingFileError)
   })
 
   it('accepts either separator', async () => {
@@ -105,7 +109,7 @@ describe('WorkspacePaths equivalence rules', () => {
   it('contains an absolute path under the session root', async () => {
     const scoped = new WorkspacePaths(() => '', sessionRoots)
     const absolute = path.join(root, 'docs', 'a.md')
-    await expect(scoped.resolve(absolute, 'live')).resolves.toBeDefined()
+    await expect(scoped.resolve(absolute, LIVE)).resolves.toBeDefined()
   })
 
   it('keeps the fence for absolute paths outside every root', async () => {
@@ -180,14 +184,15 @@ describe('createRoutes over HTTP', () => {
   beforeAll(async () => {
     const options: RoutesOptions = {
       viewerRoot,
-      // Empty on purpose: session addresses must resolve through `rootForSession`
-      // (dsh's `session.header.cwd`), not through a config default.
+      // Empty on purpose: files must resolve through `rootFor` (dsh's
+      // `session.header.cwd`), not through a config default.
       workspaceRoot: () => '',
-      rootForSession: (sessionId) => (sessionId === 's1' ? [root] : []),
+      rootFor: (request) => (request.sessionId === 's1' ? [root] : []),
       maxPreviewBytes: () => 1024 * 1024,
       tokenTtlMs: () => 60_000,
       themeId: () => 'auto',
       mode: () => 'manual',
+      surface: () => 'conversation',
       priority: () => 'builtin',
       rememberChoice: () => true,
       debug: () => true,
@@ -250,6 +255,27 @@ describe('createRoutes over HTTP', () => {
     expect(body.assetVersion).toBe(ASSET_VERSION)
   })
 
+  it('gives a persistent frame a token that outlives the preview default', async () => {
+    const address = 'dsh-resource://file/session/s1/docs/a.md'
+    const post = async (body: Record<string, unknown>) => {
+      const response = await fetch(`${base}/docu-preview/api/session`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ address, dark: false, ...body }),
+      })
+      expect(response.status).toBe(200)
+      return (await response.json()) as { token: string; expiresAt: number }
+    }
+    const before = Date.now()
+    const tab = await post({})
+    const frame = await post({ frame: true })
+    // A tab's token lives for the configured minute; a view's frame stays for hours.
+    expect(tab.expiresAt - before).toBeGreaterThanOrEqual(60_000)
+    expect(tab.expiresAt - before).toBeLessThan(65_000)
+    expect(frame.expiresAt - before).toBeGreaterThanOrEqual(6 * 60 * 60 * 1000)
+    expect(frame.expiresAt - before).toBeLessThan(6 * 60 * 60 * 1000 + 5_000)
+  })
+
   it('keeps the last timing reports for diagnostics', async () => {
     const response = await fetch(`${base}/docu-preview/api/metrics`, {
       method: 'POST',
@@ -286,6 +312,31 @@ describe('createRoutes over HTTP', () => {
     expect(address).toBeDefined()
     const response = await issue(address ?? '')
     expect(response.status).toBe(403)
+  })
+
+  it('names the roots it checked when it refuses a file', async () => {
+    const address = formatFileAddress('dsh-resource://file/absolute/C:/x', outsideFile)
+    const response = await issue(address ?? '')
+    expect(response.status).toBe(403)
+    const body = (await response.json()) as { error: string; roots: string[] }
+    expect(body.error).toBe('outside_workspace')
+    expect(Array.isArray(body.roots)).toBe(true)
+  })
+
+  it('authorizes a session-less absolute address through the session hint', async () => {
+    const address = formatFileAddress('dsh-resource://file/absolute/C:/x', path.join(root, 'docs', 'a.md')) ?? ''
+    // Without the hint nothing vouches for the file: the deployment roots decide.
+    const anonymous = await issue(address)
+    expect(anonymous.status).toBe(403)
+
+    const response = await issue(address, { body: JSON.stringify({ address, dark: false, sessionId: 's1' }) })
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { token: string; path: string; category: string }
+    expect(body.category).toBe('viewer')
+    expect(tokens.get(body.token)?.scope).toEqual({ scope: 'absolute', sessionId: 's1' })
+    // Later reads through the token use the same roots.
+    const file = await fetch(`${base}/docu-preview/api/file?token=${body.token}`)
+    expect(file.status).toBe(200)
   })
 
   it('refuses a cross-origin token request', async () => {
@@ -351,10 +402,58 @@ describe('createRoutes over HTTP', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       mode: 'manual',
+      surface: 'conversation',
       priority: 'builtin',
       rememberChoice: true,
+      debug: true,
       assetVersion: ASSET_VERSION,
     })
+  })
+
+  it('keeps the client trace and reads it back only while debugging', async () => {
+    const post = (event: string, detail: unknown, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
+      fetch(`${base}/docu-preview/api/client-log`, { method: 'POST', headers, body: JSON.stringify({ event, detail }) })
+    expect((await post('client.apply', { seq: 1 })).status).toBe(200)
+    expect((await post('client.open', { address: 'dsh-resource://file/session/s1/a.md'.repeat(40), fn: undefined })).status).toBe(200)
+    expect((await post('x'.repeat(200), null)).status).toBe(200)
+    expect((await post('client.apply', {}, { origin: 'http://evil.example' })).status).toBe(403)
+    expect((await fetch(`${base}/docu-preview/api/client-log`, { method: 'DELETE' })).status).toBe(405)
+
+    const read = await fetch(`${base}/docu-preview/api/client-log`)
+    expect(read.status).toBe(200)
+    const body = (await read.json()) as { events: Array<{ at: number; event: string; detail: unknown }>; debug: boolean }
+    expect(body.debug).toBe(true)
+    expect(body.events.map((event) => event.event)).toEqual(['client.apply', 'client.open', 'x'.repeat(80)])
+    // The host keeps what it is given; bounding is the client's job.
+    expect(body.events[1]?.detail).toEqual({ address: 'dsh-resource://file/session/s1/a.md'.repeat(40) })
+  })
+
+  it('hides the client trace while debug is off', async () => {
+    const quiet = createRoutes({
+      viewerRoot,
+      workspaceRoot: () => '',
+      rootFor: () => [],
+      maxPreviewBytes: () => 1024,
+      tokenTtlMs: () => 60_000,
+      themeId: () => 'auto',
+      mode: () => 'manual',
+      surface: () => 'sidebar',
+      priority: () => 'builtin',
+      rememberChoice: () => true,
+      debug: () => false,
+      log: () => undefined,
+    })
+    const server = http.createServer((req, res) => void quiet.handle(req, res))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/docu-preview/api/client-log`)
+      expect(response.status).toBe(404)
+      expect(((await response.json()) as { error: string }).error).toBe('not_found')
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      quiet.tokens.clear()
+    }
   })
 
   it('exposes the resolve chain for the real address shape', async () => {
@@ -372,6 +471,21 @@ describe('createRoutes over HTTP', () => {
     expect(body.roots).toEqual([path.resolve(root)])
     expect(body.trace[0]?.stat).toBe('file')
     expect(body.trace[0]?.contained).toBe(true)
+  })
+
+  it('resolves an absolute address in diagnostics with the session hint', async () => {
+    const address = formatFileAddress('dsh-resource://file/absolute/C:/x', path.join(root, 'docs', 'a.md')) ?? ''
+    const query = `address=${encodeURIComponent(address)}&session=s1`
+    const body = (await (await fetch(`${base}/docu-preview/api/diagnostics?${query}`)).json()) as {
+      outcome: string
+      scope: string
+      sessionId: string
+      roots: string[]
+    }
+    expect(body.outcome).toBe('resolved')
+    expect(body.scope).toBe('absolute')
+    expect(body.sessionId).toBe('s1')
+    expect(body.roots).toEqual([path.resolve(root)])
   })
 
   it('classifies an out-of-workspace address as outside in diagnostics', async () => {

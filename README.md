@@ -1,23 +1,28 @@
 # dsh-plugin-documd
 
-[![version](https://img.shields.io/badge/version-1.0.1-blue.svg)](CHANGELOG.md)
-[![dsh](https://img.shields.io/badge/dsh-0.2.1--rc.5-informational.svg)](README.md#版本兼容务必看)
+[![version](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG.md)
+[![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.1--rc.5-informational.svg)](README.md#版本兼容务必看)
 [![license](https://img.shields.io/badge/license-GPL--3.0--only-green.svg)](README.md#许可)
 
-在 DeepSeek Harness（dsh）**右侧栏**预览 Markdown、代码与图表：用 [docu.md](https://docu.md/) 的渲染引擎
-（`markdown-viewer` v6.0.0）渲染，文件内容由本插件宿主半边同源提供，viewer 运行在沙箱 iframe 里。
+在 DeepSeek Harness（dsh）**右侧栏**或**会话视图区域**预览 Markdown、代码与图表：用 [docu.md](https://docu.md/)
+的渲染引擎（`markdown-viewer` v6.0.0）渲染，文件内容由本插件宿主半边同源提供，viewer 运行在沙箱 iframe 里。
+渲染位置由配置 `surface` 决定（`sidebar` 右侧栏标签页 / `conversation` 会话顶部的「文档」视图），两种都支持。
 
-English summary: a right-sidebar file preview plugin for DeepSeek Harness, rendering Markdown /
-code / diagrams with the docu.md engine inside a sandboxed iframe, served same-origin by the plugin's
-own host half. GPL-3.0-only, because the engine is GPL-3.0-only.
+English summary: a file preview plugin for DeepSeek Harness, rendering Markdown / code / diagrams with the
+docu.md engine inside a sandboxed iframe served same-origin by the plugin's own host half. Pick the surface
+in the plugin settings (settings → plugins → docu.md, or the "渲染位置" toggle in the view): a "Document"
+view inside the conversation area (`conversation`, default) or right-sidebar tabs (`sidebar`).
+GPL-3.0-only, because the engine is GPL-3.0-only.
 
 ## 当前状态
 
 | 项目 | 结论 |
 | --- | --- |
-| **1.0.1**（当前正式版） | ✅ 修复 better-sidebar editor 档位压制（详见 CHANGELOG）；GUI 双向实测：md → documd viewer、其它格式仍归 editor |
+| **1.1.0**（当前正式版） | ✅ ① 版本协议改为 `engines.dsh: ">=0.2.1-rc.5"`，不再钉死 `dsh-tools` 精确版本，新版 dsh（含 0.2.2-rc.5）可直接安装；② 新增 `surface: conversation`：在会话视图区域渲染（会话顶部多一个「文档」视图），右侧栏方式保留，默认走会话视图；③ 新增设置卡片（设置 → 插件 → docu.md）、视图/标签页里的「渲染位置」开关、better-sidebar 文件树右键「用 docu.md 阅读」；④ 「一次打开只响应一个」：文件点击先经过打开入口的判断，轮到 docu.md 时右侧栏不再开标签页；⑤ 点文件自动切到「文档」视图（按 chip 的 DOM 桥，找不到 chip 退回右侧栏）；⑥ 承载重做：一个视图/标签页一个常驻 iframe，换文件原位替换（10–50 ms），首帧占位 + 12 s 看门狗，不再闪白 |
+| 1.0.1 | ✅ 修复 better-sidebar editor 档位压制（详见 CHANGELOG）；GUI 双向实测：md → documd viewer、其它格式仍归 editor |
 | 1.0.0 | ✅ GUI 全流程手点通过：安装、启动、打开预览、滚动、切换预览方式 |
-| 宿主半边（HTTP + token + 路径约束） | ✅ 73 条单测 + 真 `dsh web` HTTP 请求（200/403 有记录） |
+| 宿主半边（HTTP + token + 路径约束） | ✅ 130 条单测 + 真 `dsh web` HTTP 请求（200/403 有记录） |
+| 会话视图（1.1.0） | ✅ 在隔离的 `dsh web` 验证配置（dsh 0.2.2-rc.5 + better-sidebar 0.33.0）里用真实浏览器实测：自动切视图、原位换文档、右侧栏/会话视图互切、右键入口；桌面壳（Electron）无法由 agent 登录，靠客户端轨迹（`/api/client-log`）与用户反馈 |
 | workspace 路径解析（0.1.5 修复） | ✅ 已实测：session 地址（中文/空格）200、absolute 地址 200、workspace 外 403 |
 | 滚动（0.1.6 修复） | ✅ dev harness 600px 容器实测可滚到底、滚动行回传；GUI 手点确认长文档可滚 |
 | 打开耗时（0.1.6） | ✅ dev harness 实测：中等 md 首屏 2205.8 ms → 827 ms（其中渲染 1604.9 → 135 ms） |
@@ -28,7 +33,7 @@ own host half. GPL-3.0-only, because the engine is GPL-3.0-only.
 | 安装时零构建（`pnpm add github:…#sha` 不跑脚本） | ✅ 实测：无任何安装期脚本，`lib/` 与 `assets/viewer/` 随包分发 |
 | host 半边在「无 node_modules 的本地 clone」下可 import | ✅ 实测：0.1.3 起所有运行时依赖已内联，`lib/index.js` 只剩 `node:*` import |
 | `github:` 安装（pnpm 会递归初始化 submodule） | ✅ 0.1.4 起仓库无 `.gitmodules`，安装不再触发上游引擎的 SSH submodule 拉取 |
-| dsh 0.2.1-rc.5 兼容闸门（`requirements`） | ✅ 实测：用 dsh 自带 `evaluatePluginCompatibility` + 真 CLI 判定通过 |
+| dsh 兼容闸门（`engines.dsh: ">=0.2.1-rc.5"`） | ✅ 用 dsh 自带 `evaluatePluginCompatibility` 判定：0.2.1-rc.5 / 0.2.2-rc.5 均通过；`package.json` 无 `@deepseek-ai/dsh-*` 精确钉死的 peer |
 
 > 1.0.0 是在 GUI 里手点验收后发布的。仍然存在的边界（0.8 s 首屏、Office 降级卡、
 > 滚动位置记忆）见 [已知限制](#已知限制)。逐版本的演进见 [CHANGELOG.md](CHANGELOG.md)。
@@ -58,6 +63,9 @@ own host half. GPL-3.0-only, because the engine is GPL-3.0-only.
 
 `debug: true` 时 `GET /docu-preview/api/diagnostics?address=…` 会带上
 `metrics`（每次打开的分段耗时），客户端每渲染完成一次就 `POST /docu-preview/api/metrics`。
+客户端的每一步决定（注册成败、打开被谁接住、转交、渲染状态、错误）还会 `POST /docu-preview/api/client-log`，
+`debug: true` 时 `GET` 同一路径读回最近 400 条——"白屏 / 点击没反应"这类只在 GUI 里出现的问题，
+先看这里。
 
 
 ## 0.1.5 修了什么：`no such file in the workspace`
@@ -69,9 +77,17 @@ own host half. GPL-3.0-only, because the engine is GPL-3.0-only.
 
 **0.1.5 的解析顺序**（与 dsh 官方 workspace 文件服务一致）：
 
-1. `session` 作用域 → `ctx.sessions.get(sessionId)?.header.cwd`（会话真实工作区）；
-2. 取不到 → `ctx.sandboxPolicy.workspaceRoot`（部署/打开的默认工作区）；
+1. `session` 作用域 → `ctx.sessions.get(sessionId)?.header.cwd`（会话真实工作区，加上会话当前
+   的工作目录）；
+2. 取不到 → 该会话持久化的 `header.cwd`，再取不到 → `ctx.sandboxPolicy.workspaceRoot`；
 3. 再取不到 → 配置里的 `workspaceRoot`（`;` / `,` 分隔多根），最后才回退 `process.cwd()`。
+
+**1.1.0 补的第二条规则**：不带会话的地址（`dsh-resource://file/absolute/…`）由**请求方所在的会话**担保——
+tab / 会话视图在 `POST /api/session` 里带上自己的 `sessionId`，宿主半边就用那个会话的工作区去核对；
+没有会话时只认**当前打开着的**工作区（所有活动会话的 cwd + `sandboxPolicy.workspaceRoot`）。
+1.1.0 之前这类地址一律按 `process.cwd()`（桌面版是 profile 目录）核对，于是文件树右键、视图里输入
+绝对路径、对话里的绝对路径链接都报 `path escapes the workspace root`。被拒绝时错误里会列出当前允许的目录。
+现在文件树动作和路径输入框生成的是 `…/file/session/<sid>/<绝对路径>`（官方语法），直接走第 1 条。
 
 **等价路径规则**（不再用字符串前缀比较）：
 
@@ -94,17 +110,29 @@ own host half. GPL-3.0-only, because the engine is GPL-3.0-only.
 
 ```sh
 # desktop profile（报错里出现的 profile 就走这个）
-dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-documd#v1.0.1
+dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-documd#v1.1.0
 
 # web profile 同理
-dsh plugin --profile web add github:bluesky8318/dsh-plugin-documd#v1.0.1
+dsh plugin --profile web add github:bluesky8318/dsh-plugin-documd#v1.1.0
 
-dsh                    # 起 GUI；默认 manual：在预览的“打开方式”里选 docu.md 才会用本插件
+dsh                    # 起 GUI
 ```
 
-> 想让「点文件直接出 docu.md」：在 profile 的 `cordis.patch.yml` 加
-> `- id: dsh-plugin-documd / config: { mode: auto, priority: extension }`；
-> 装了 `dsh-better-sidebar` 时 `priority: extension` 是必须的（见 1.0.1 CHANGELOG）。
+装好后有三个入口，任何一个都能打开文档：
+
+1. **会话顶部的「文档」视图**（1.1.0；默认的 `surface: conversation` 下才有）——切过去后可以
+   输入路径、点「最近打开」，或直接点会话里的文件链接；
+2. **文件树右键 → 「用 docu.md 阅读」**（装了 `dsh-better-sidebar` 时出现）；
+3. **预览界面的「打开方式」下拉里选 `docu.md`**（官方文本预览的工具条）。
+
+> 默认 `mode: manual`：点文件仍由官方预览 / 其它插件接管。想让**点文件直接出 docu.md**：
+> 打开 **设置 → 插件 → docu.md**，把「文件点击由谁打开」改成 `auto`、档位改成 `extension`
+> （装了 `dsh-better-sidebar` 时必须 `extension`，见 1.0.1 CHANGELOG），保存即可，不用重启；
+> 等价的手写配置是在 profile 的 `cordis.patch.yml` 加
+> `- id: dsh-plugin-documd / config: { mode: auto, priority: extension }`。
+>
+> **渲染位置**（右侧栏 / 会话视图）在同一个设置卡片里改，也可以直接点「文档」视图或 docu.md
+> 标签页工具条上的「渲染位置」开关，见 [渲染位置](#渲染位置右侧栏--会话视图110)。
 
 `#v1.0.0` 是 tag，也可以钉提交：`github:bluesky8318/dsh-plugin-documd#<sha>`（
 v1.0.0 对应提交见 [Releases](https://github.com/bluesky8318/dsh-plugin-documd/releases/tag/v1.0.0) 或
@@ -138,13 +166,17 @@ allowBuilds:
 但 0.1.1 起本包没有任何安装期脚本，正常情况下**不需要**这一项。
 
 装好后在会话里点文件链接（`dsh-resource://file/session/<sid>/<path>`）。**默认 `mode: manual`：
-本插件不会抢右侧栏的 tab**，官方预览保持默认；在预览界面的「打开方式 / 预览方式」下拉里选
-`docu.md` 才会用本插件渲染（见下节）。想让它自动接管，把 `mode` 调成 `auto`。
+本插件不抢文件点击**，官方预览保持默认；从上面三个入口打开才用本插件渲染（见下节）。
+想让它自动接管，把 `mode` 调成 `auto`。
+渲染位置默认是**会话视图**（`surface: conversation`，1.1.0）；想固定在右侧栏，把 `surface` 调成 `sidebar`，
+这时会话顶部不再出现「文档」视图，只保留右侧栏标签页。
 
 ## 支持的文件类型
 
-> 下表是 `mode: auto`（本插件参与 tab 竞争）时的行为；默认 `mode: manual` 下这些 kind
-> 不会注册到右侧栏，只保留官方「打开方式」里的文本渲染入口。
+> 下表是 `mode: auto`（本插件参与 tab 竞争）时的行为。默认 `mode: manual` 下：`docu.md` 只以
+> `fallback` 档注册（点名打开时才用，不参与点击竞争），`documd-native` 不注册，
+> `documd-unsupported` 仍是 `builtin`；官方「打开方式」里的 `docu.md` 文本渲染入口保留。
+> `documd-native` / `documd-unsupported` 两类在任何 surface 下都只出现在右侧栏。
 
 | 类型 | kind | 行为 |
 | --- | --- | --- |
@@ -175,22 +207,78 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
-| `mode` | `manual` | `manual`：不 claim 文本/PDF/图片的右侧栏 tab，只把本插件注册进官方 `documentPreviews`（「打开方式」下拉），并保留 `builtin` 的 unsupported 提示卡（只有没有更高优先级渲染方时才出现）；`auto`：按 `priority` claim tab，能和官方预览“抢”；`off`：完全不注册任何 tab / 下拉项 |
+| `mode` | `manual` | `manual`：不 claim 文本/PDF/图片的右侧栏 tab，只把本插件注册进官方 `documentPreviews`（「打开方式」下拉），并保留 `builtin` 的 unsupported 提示卡（只有没有更高优先级渲染方时才出现）；`auto`：按 `priority` claim tab，能和官方预览“抢”；`off`：完全不注册任何 tab / 下拉项 / 视图。例外：`manual` 下 `docu.md` 仍以 `fallback` 档注册，所以点名打开它的入口（文件树右键、「文档」视图、`auto` 之外）都能用，但不参与点击竞争 |
+| `surface` | `conversation` | 渲染位置（1.1.0）：`conversation` 会话顶部的「文档」视图正在显示时，打开的文档直接在视图里渲染，右侧栏不开标签页；`sidebar` 始终在右侧栏标签页里渲染，并且**不注册**「文档」视图。详见 [渲染位置](#渲染位置右侧栏--会话视图110) |
 | `priority` | `builtin` | `auto` 模式下本插件声明的档位：`extension` / `builtin` / `fallback`。默认 `builtin` **低于**自己声明的 `extension`，保证不会无条件压过未来安装的 `dsh-docx` / `dsh-pptx` 等 |
 | `rememberChoice` | `true` | 在 tab 顶部的「预览方式」下拉里切换后，按**扩展名**记到 `localStorage`；下次打开同类文件直接使用上次选择（`恢复默认` 清除） |
-| `debug` | `false` | 打开 `/api/diagnostics` 与解析日志（排障用，平时别开） |
+| `debug` | `false` | 打开 `/api/diagnostics`、`/api/client-log` 读回与解析日志（排障用，平时别开） |
 
-切换入口有三处，互相一致：
+切换入口有五处，互相一致：
 
-1. **官方「打开方式」下拉**（`ctx.documentPreviews`，本插件注册 id `dsh-plugin-documd/viewer`，
+1. **会话顶部的「文档」视图**（`conversation.view`，id `documd`）——`mode` 不是 `off` 且
+   `surface: conversation` 时才有；
+   视图里可以输入路径 / 点最近打开；工具条上的「在右侧栏打开」= `openResource(address, { kind: 'documd' })`；
+2. **文件树右键「用 docu.md 阅读」**（`dsh-better-sidebar` 的 `registerFileAction`，装了才出现）——
+   同样是点名 `kind: 'documd'`，所以 `manual` 下也能用；
+3. **官方「打开方式」下拉**（`ctx.documentPreviews`，本插件注册 id `dsh-plugin-documd/viewer`，
    `priority: 'builtin'`）——覆盖文本类可渲染扩展名；官方 markdown 预览先注册，所以默认仍是官方；
-2. **本插件 tab 顶部工具条**（`auto` 模式下可见）——列出 `candidates()` 里除自己以外的所有渲染方，
+4. **本插件 tab 顶部工具条**——列出 `candidates()` 里除自己以外的所有渲染方，
    选中即 `openResource(address, { kind, replaceTab: 当前 tab })`；
-3. **unsupported 提示卡**（`.docx/.xlsx/...`）——卡片上的按钮就是同一个 `candidates()` 候选列表，
+5. **unsupported 提示卡**（`.docx/.xlsx/...`）——卡片上的按钮就是同一个 `candidates()` 候选列表，
    将来装了 Office 类插件会自动出现并可直接转交。
 
 > 限制（不假装）：官方 `documentPreviews` 只处理 `loading: 'text-pages'` 的文本内容，内嵌图片、
 > PDF 仍走本插件自己的 native tab 或 dsh 工具栏的「用系统程序打开」；`off` 需要重载插件/重启 dsh 生效。
+
+### 渲染位置：右侧栏 / 会话视图（1.1.0）
+
+```yaml
+# profile 的 cordis.patch.yml（也可以不改文件：设置 → 插件 → docu.md，或视图/标签页里的「渲染位置」开关）
+- id: dsh-plugin-documd
+  config:
+    mode: auto              # 点文件直接出 docu.md（manual 则从入口打开）
+    surface: conversation   # 默认；sidebar = 始终在右侧栏，且不注册「文档」视图
+```
+
+「文档」视图只在 `mode` 不是 `off` **且** `surface: conversation` 时注册在会话顶部（「对话」等视图旁边），
+宽度和会话区一致；改成 `sidebar` 它就从顶部消失，不占位置。
+`surface` 决定**视图是否存在**和**打开文件时落在哪里**，随时可切（改设置卡片或点开关即时生效，不用重启；
+右侧栏标签页的工具条上也有这个开关，所以关掉视图后还能再打开）：
+
+| `surface` | 行为 |
+| --- | --- |
+| `conversation`（默认） | 点文件 → **自动切到「文档」视图**，文档在视图里渲染，右侧栏**不开标签页**（同一个文件已有的 docu.md 标签页会顺手关掉）。只有 chip 不在屏幕上时（还没发过消息的新会话、chip 被折叠进 More 菜单）才退回右侧栏开标签页，并给一行提示；之后手动切到「文档」视图，会显示最近打开的文档并收起只是"镜像"它的标签页。 |
+| `sidebar` | 和 1.0.x 一样：点文件 → 右侧栏开 docu.md 标签页；会话顶部没有「文档」视图。 |
+
+**一次打开只响应一个。** 文件树点击、聊天里的文件链接、工具行的行号都走 dsh 同一个入口
+（`sidebarRight.openResource` / `openResourceIn` / `tab.actions.openResource`）。本插件在这个入口上先判断：
+轮到 docu.md（`priority` 排第一，或入口点名了 `kind: 'documd'`）**且** `surface: conversation` → 文档交给
+「文档」视图；视图还不是当前视图时，先替你按一下顶部的「文档」chip（见下）。其余情况（`surface: sidebar`、
+别的插件排在前面、你点了**在右侧栏打开**、chip 不在屏幕上）原样交给宿主，在右侧栏开标签页。所以在 docu 里，
+一个文件要么在右侧栏、要么在文档视图，不会两边同时响应。
+
+**承载方式：一个视图（或标签页）只有一个 iframe。** 第一份文档启动查看器（约 0.6–0.9 s，期间盖一层随主题的
+占位，不会露出白屏）；之后的文件直接在同一帧里原位替换（约 10–50 ms，不重载、不闪白）。每份文档带自己的
+读取 token，帧里的查看器切换到新 token 再解析相对图片。某次渲染 12 s 内没有回执，会显示"没有在规定时间内
+完成渲染"的卡片，点重试重建这一帧；查看器自身报错也走这张卡片，而不是白屏。视图高度 = 会话视口 − 输入区，
+输入框始终露在视图下面。
+
+要点：
+
+- **自动切到「文档」视图**：dsh 0.2.2 没有给插件提供切换视图的 API——官方文档写明 View 选择只有两条路：
+  用户点顶部 chip / More 菜单里的 `onOpen(id)`，以及启动时读回按会话持久化的偏好。所以这里做了一层很小的
+  DOM 桥：打开前在 `data-conversation-tabs` 里按标题找「文档」chip，找到了就替用户按一下（找到但已是当前
+  视图则不动）；找不到（新会话没有视图区、chip 被折叠进 More 菜单）就退回右侧栏，不硬切。chip 的标记属性
+  或结构将来变了，桥会安静地失效，行为回到"落在右侧栏 + 提示"。
+- 从「文档」视图工具条点**在右侧栏打开**，这个文件固定在右侧栏（"钉住"），视图切回来也不会收起它，
+  同一个文件之后再点也仍然去右侧栏，直到那个标签页被关掉。
+- 「文档」视图自带工具条：**打开方式**下拉、**渲染位置**开关、**在右侧栏打开**、刷新、关闭；没有文档时
+  给出**路径输入框**、**最近打开**列表和同一个「渲染位置」开关。「最近打开」按会话保存在 localStorage（最多 20 条）。
+- **打开方式**（视图和右侧栏标签页都有）：列出对当前文件登记过的其它渲染方——其它插件的（如
+  `dsh-better-sidebar` 的编辑器）和官方的文本预览——选哪个就把这个文件交给谁，在右侧栏打开；
+  开了「按扩展名记住选择」时，以后同类文件点击也直接用它（下拉旁的「恢复默认」清除）。
+- PDF/图片（native）与 Office 提示卡（unsupported）始终只在右侧栏，不转交。
+- 新会话（还没发过消息）宿主不渲染任何视图区，「文档」chip 要等会话有了内容才会显示视图。
 
 ### 彻底关掉本插件
 
@@ -212,7 +300,11 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
   ctx.sidebarRightTabs.register({id, kind, patterns, priority:<配置档位>, title, canOpen})
   ctx.slots.register('sidebar.right.pane.tab', {key: <id>, locale, inject}) → React 组件
   ctx.documentPreviews.register({ id:'dsh-plugin-documd/viewer', priority:'builtin', extensions })
-        │  POST /docu-preview/api/session   （地址 → 一次性 token + 分类 + 主题）
+  （mode ≠ off 且 surface: conversation；改 surface 时单独注册/注销，不动其它注册）
+  ctx.slots.register('conversation.view', { id:'documd', order:30, label:() => t('view.title') }) → 「文档」视图
+  ctx.slots.register('plugins.bundle.config', { key:'dsh-plugin-documd' })  → 设置 → 插件 → docu.md 卡片
+  ctx.get('betterSidebar').registerFileAction({ id:'dsh-plugin-documd:read' })  → 文件树右键（可选）
+        │  POST /docu-preview/api/session   （地址 + 所在会话 sessionId → 一次性 token + 分类 + 主题）
         │  GET  /docu-preview/api/file      （按 token 读文本）
         ▼
   <iframe src="/docu-preview/viewer/index.html?token=…&theme=…">
@@ -221,8 +313,10 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
         ▼
 宿主（Cordis 插件，ctx.webServer 同源挂载 /docu-preview）
   GET  /viewer/*               静态 viewer（assets/viewer）
-  GET  /api/options            当前 mode / priority / rememberChoice
+  GET  /api/options            当前 mode / surface / priority / rememberChoice
   GET  /api/diagnostics        仅 debug:true，回显 URI→path→roots→trace
+  POST /api/client-log         客户端轨迹事件（环形缓冲，仅同源）
+  GET  /api/client-log         仅 debug:true，读回客户端轨迹
   POST /api/session            签发 token（校验 Origin、workspace realpath、大小上限）
   GET  /api/file               读文本
   GET  /api/asset[?path=]      二进制 / 相对图片（Range 206）
@@ -231,18 +325,21 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
 
 关键约束：
 
-- **workspace 约束**按地址作用域取根（session `header.cwd` → `sandboxPolicy.workspaceRoot` →
-  配置根 → `process.cwd()`），对「归一化路径 + realpath」双重包含性检查；盘符大小写不敏感，
-  realpath 失败回退归一化路径；越权返回 403。多根用 `;` 或 `,` 分隔。
-- **一次性 token**：`randomBytes(24)`，绑定一个文档路径与 `sessionId`，`tokenTtlMs` 过期，tab 关闭即 `DELETE`。
+- **workspace 约束**按地址作用域取根：session 地址用该会话的工作区（`header.cwd` + 当前工作目录 →
+  持久化的 `header.cwd` → `sandboxPolicy.workspaceRoot` → 配置根 → `process.cwd()`）；不带会话的地址用
+  请求里带的 `sessionId` 的工作区，没有则用所有活动会话的工作区 + 部署默认根。对「归一化路径 +
+  realpath」双重包含性检查；盘符大小写不敏感，realpath 失败回退归一化路径；越权返回 403，响应里带
+  `roots`（当前允许的目录）。多根用 `;` 或 `,` 分隔。
+- **一次性 token**：`randomBytes(24)`，绑定一个文档路径与授权它的作用域（会话 + scope），后续
+  `/api/file`、`/api/asset` 用同一组根复核；`tokenTtlMs` 过期，tab 关闭即 `DELETE`。
   viewer 拿不到会话凭证，只能读这一个文件及其目录下的资产。
 - **同源**：浏览器半边与 iframe 都在 dsh web 源上，不写 CORS 头；跨站 POST 被 Origin 检查拒绝。
 - **主题**：客户端从 `data-theme`/class/背景亮度/`matchMedia` 探测明暗，经 `/api/theme` 映射成
   `vscode` / `vscode-dark`，用 `SYNC_HOST_UI` 推给 viewer；变化（属性变动或系统主题切换）实时同步。
 - **滚动**：viewer 冒泡 `scrolllinechange` → `VIEWER_SCROLL_LINE_CHANGED` → 客户端按地址记住行号，
   重开同一文件时用 `OPEN_DOCUMENT.targetLine` 恢复。
-- **不抢默认**：默认 `mode: manual` 只注册 `documentPreviews`（官方「打开方式」下拉）；
-  `auto` 才按配置 `priority` claim tab（不再硬编码 `extension`）；
+- **不抢默认**：默认 `mode: manual` 把 `docu.md` 以 `fallback` 档注册（只被点名，不赢点击）并注册
+  `documentPreviews`（官方「打开方式」下拉）；`auto` 才按配置 `priority` claim tab（不再硬编码 `extension`）；
   unsupported 卡通过 `ctx.sidebarRightTabs.candidates(address)` 发现其它插件声明的 kind，并
   `ctx.sidebarRight.openResource(address, {kind, replaceTab})` 转交——这就是预留的
   `dsh-docx` / `dsh-pptx` / `dsh-opensheet-sidebar` 接口。
@@ -347,48 +444,50 @@ vendor 目录已在 `.gitignore` 里，`check:packaging` 也会在没有 `.gitmo
 
 ## 版本兼容（务必看）
 
-本插件锁定的 dsh 运行时：**`0.2.1-rc.5`**（desktop 0.2.1-rc.5 自带
-`@deepseek-ai/dsh-tools@0.2.1-rc.5`）。
+本插件声明的 dsh 运行时范围：**`engines.dsh: ">=0.2.1-rc.5"`**——下限是它对齐过的版本，**没有上限**。
 
-dsh 安装插件时会读插件 `package.json` 的 **`peerDependencies`** 作为报错里的
-`requirements`：判定函数在 `@deepseek-ai/dsh-app-boot`（`evaluatePluginCompatibility()` →
-`unmetRequirements()`），只挑以 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-` 开头的 peer，
-用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 与运行时版本比较；
-若 manifest 里存在 `engines.dsh`，则**只看它**并忽略 peer（本插件不用 `engines.dsh`）。
+dsh 安装插件时的兼容判定在 `@deepseek-ai/dsh-app-boot`（`evaluatePluginCompatibility()` →
+`unmetRequirements()`），规则是二选一：
+
+- manifest 里有 **`engines.dsh`** → **只看它**：`semver.satisfies(runtimeVersion, range, { includePrerelease: true })`，
+  `peerDependencies` 完全不参与；
+- 没有 `engines.dsh` → 改看 `peerDependencies` 里以 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-` 开头的项。
 
 ```json
-"peerDependencies": {
-  "@deepseek-ai/cordis": "~4.0.5",         // 不参与闸门判定
-  "@deepseek-ai/dsh-tools": "0.2.1-rc.5"   // ← 参与判定，必须是 dsh 自带的那一版
-}
+"engines": { "dsh": ">=0.2.1-rc.5" },
+"peerDependencies": { "@deepseek-ai/cordis": ">=4.0.5" }   // 不参与闸门判定
 ```
 
-为什么用精确版本而不是范围：`0.2.1-rc.5` 属于预发布版，`~0.2.1-rc.5` 只覆盖 `0.2.1` 的
-预发布增量，rc 之间仍可能有 API 变动；精确匹配等于「只对已验证的这一版放行」。代价是 dsh 升到
-`0.2.1-rc.6` 时闸门会再次拒绝——这是**预期行为**，请按下节重新验证，不要用
-`dsh plugin allow-version` 豁免绕过（豁免绕过的正是需要验证的东西）。
+**为什么不再钉精确版本**（1.0.x 用 `@deepseek-ai/dsh-tools: 0.2.1-rc.5` 当闸门，dsh 升到 0.2.2 就装不上）：
+那个 peer 从来没被 import 过，纯粹借它触发闸门；而本插件用到的宿主面（`webServer.register`、
+`sidebarRightTabs` / `sidebarRight` / `documentPreviews`、`slots` 的 `sidebar.right.pane.tab` /
+`sidebar.right.tab.document` / `conversation.view`）都是公开的稳定接口，预发布版之间也没有变过，
+所以用 `engines.dsh` 开放范围是准确的声明：**下限**代表「已验证过能跑」，**不设上限**代表
+「没有用任何独特的 / 未公开的 API」。`includePrerelease: true` 让 `0.2.2-rc.5` 这类预发布版也能被
+`>=` 范围命中。
 
-`@deepseek-ai/dsh-host-webserver` 的服务名在版本间也变过：
+`@deepseek-ai/cordis` 的 peer 放宽为 `>=4.0.5`（0.2.1-rc.5 带 4.0.5，0.2.2-rc.5 带 4.1.0，都满足）。
+`@deepseek-ai/dsh-host-webserver` 的服务名历史：`0.0.1-rc.1` 叫 `httpServer`，`0.1.x` 起叫 `webServer`
+（本插件 0.1.2 起用 `webServer`，这也是下限取 `0.2.1-rc.5` 的原因之一）。
 
-| dsh-host-webserver | 注入名 |
-| --- | --- |
-| `0.0.1-rc.1` | `httpServer` |
-| `0.1.x` – `0.2.1-rc.5`（本插件对齐） | `webServer` |
+> `workspace:` 写在 `engines.dsh` 里会被判为不兼容，别这么写。
 
 ### 升级 dsh 时要一起改哪里
 
-1. `package.json`：`peerDependencies["@deepseek-ai/dsh-tools"]` 改成新版 dsh 自带的版本；
-   `devDependencies` 里 7 个 `@deepseek-ai/dsh-*` 全部改到同一版本（`dsh-tools`、
-   `dsh-client-locale`、`dsh-client-ui-plugin-manager`、`dsh-client-ui-renderer`、
-   `dsh-client-ui-sidebar-right`、`dsh-client-ui-slots`、`dsh-host-webserver`）；
-   `@deepseek-ai/cordis` 跟随 dsh 自己的 peer 声明（当前 `~4.0.5`）。
+1. `package.json`：`devDependencies` 里的 `@deepseek-ai/dsh-*` 全部改到新版 dsh 自带的版本
+   （`dsh-client-locale`、`dsh-client-ui-conversation`、`dsh-client-ui-plugin-manager`、
+   `dsh-client-ui-renderer`、`dsh-client-ui-session`、`dsh-client-ui-sidebar-documentpreview`、
+   `dsh-client-ui-sidebar-right`、`dsh-client-ui-slots`、`dsh-client-store`、`dsh-host-webserver`、
+   `dsh-session`）；`@deepseek-ai/cordis` 跟随 dsh 自己的 peer 声明（当前 `>=4.0.5`）。
+   只有在接口**真的**变了、下限需要抬高时才动 `engines.dsh`。
 2. 删掉 `node_modules` 与 `package-lock.json` 后 `npm install`（改了 peer 再增量装，npm 会因旧
    lock 报 `ERESOLVE`），然后 `npm run typecheck` 对着**新版 `.d.ts`** 过一遍。
 3. `npm run build:release` 重建 `lib/`（「安装时零构建」要求产物随包提交）。
 4. 核对这几处契约是否仍成立：`ctx.webServer.register`、`ctx.sidebarRightTabs.register` 与
-   `ctx.sidebarRight.openResource`、`ctx.slots` 的 `sidebar.right.pane.tab` 座位、
-   客户端 bundle 的 `window.__ModuleLoader__.load({ id, factory })`。
-5. 最后 bump 插件版本、打**新 tag**（不要复用旧 tag），再按下面命令重装。
+   `ctx.sidebarRight.openResource` / `hide` / `close` / `openTabs`、`ctx.slots` 的 `sidebar.right.pane.tab`、
+   `sidebar.right.tab.document` 与 `conversation.view` 座位、客户端 bundle 的
+   `window.__ModuleLoader__.load({ id, factory })`。
+5. 最后 bump 插件版本、打**新 tag**（不要复用旧 tag），再按上面命令重装。
 
 ## 依赖与打包策略（为什么有的内联、有的不内联）
 
@@ -403,7 +502,7 @@ dsh 安装插件时会读插件 `package.json` 的 **`peerDependencies`** 作为
 
 | 包 | 怎么处理 | 理由 |
 | --- | --- | --- |
-| `@deepseek-ai/cordis`、`@deepseek-ai/dsh-tools` | **peerDependencies（外部）** | 宿主注入，必须与宿主同一实例；也是兼容闸门读取的字段 |
+| `@deepseek-ai/cordis` | **peerDependencies（外部）** | 宿主注入，必须与宿主同一实例 |
 | `@deepseek-ai/dsh-client-*`、`@deepseek-ai/dsh-host-webserver` | 仅 `import type`（不产生运行时引用） | 类型来源，不进产物 |
 | `@deepseek-ai/schemastery` | **内联进 `lib/index.js`**（`deps.alwaysBundle`），版本固定在 devDependencies | 见下 |
 | `react` / `react/jsx-runtime`（仅客户端 bundle） | 外部，由浏览器模块表提供 | `__ModuleLoader__` 的 `require` 表里只有这两个 |
@@ -428,15 +527,29 @@ dsh 安装插件时会读插件 `package.json` 的 **`peerDependencies`** 作为
 ## 已知限制
 
 - **首屏约 0.8 s**（dev harness 实测中等 md：2205.8 ms → 827 ms，其中渲染段 1604.9 → 135 ms）。
-  剩下的约 650 ms 基本都花在解析 3.7 MB 的 `viewer.js` 上，是引擎单包体积决定的；再往下要么拆
-  bundle、要么跨 tab 复用 iframe（Chrome 里跨父级移动 iframe 会重载，1.0.0 未做）。
+  剩下的约 650 ms 基本都花在解析 3.7 MB 的 `viewer.js` 上，是引擎单包体积决定的；1.1.0 起同一个视图 /
+  标签页内换文件不再重付这笔钱（原位替换，约 10–50 ms），但跨标签页共用一个 iframe 仍未做
+  （Chrome 里跨父级移动 iframe 会重载）。
 - **`.docx/.xlsx/.pptx` 只给降级提示卡**，不渲染内容。Office 渲染需另装对应插件，卡片上的按钮会
   通过 `candidates()` 自动发现它们并转交。
-- **peer 依赖由 dsh profile 提供**：`@deepseek-ai/cordis`（`~4.0.5`）与
-  `@deepseek-ai/dsh-tools`（`0.2.1-rc.5`）不内联，必须与宿主同一实例。装进 profile 时由 pnpm
-  解析；本地 clone / overlay（`--patch` 指 `file://`）下缺这两个包会 import 失败。
+- **peer 依赖由 dsh profile 提供**：只有 `@deepseek-ai/cordis`（`>=4.0.5`）不内联，必须与宿主同一实例。
+  装进 profile 时由 pnpm 解析；本地 clone / overlay（`--patch` 指 `file://`）下缺它会 import 失败。
+- **会话视图受宿主约束的三点**：① 官方没有切换视图的 API（README 原文："View 选择规则固定……绝不选择第一个
+  已注册 View"），自动切换靠按一下顶部 chip 的 DOM 桥（`view-switch.ts`），chip 不在屏幕上时退回右侧栏；
+  ② 还没发过消息的新会话，宿主不渲染任何视图区，「文档」chip 要等会话有内容后才出现；
+  ③ 「文档」视图里的 PDF/图片/Office 卡片不转交，它们始终在右侧栏（只有 `docu.md` 渲染的文本类
+  文档会转到会话视图）。
+- **「一次打开只响应一个」靠包一层 `sidebarRight.openResource` / `openResourceIn`**：dsh 0.2.2 没有"打开前"
+  的钩子或事件，所以本插件在 `registerCore` 里给这两个方法套一层自己的函数（`ctx.sidebarRight` 是 cordis
+  的 traceable proxy，`defineProperty` / `delete` 会落到服务实例上，所有读取方——其它插件、tab 域、宿主组件——
+  看到的都是同一个实例）。如果某个插件在加载时把方法缓存成裸函数再调用，它会绕过这一层，回到
+  "标签页转交"的旧路径（右侧栏会闪一下再收起）。插件重载时原样还原。
+- **不在任何打开着的工作区里的文件仍然拒绝**（比如在某个会话里去读另一个项目的文件，而那个项目当前
+  没有打开的会话）：这是有意的——viewer 的 iframe 与应用同源，workspace 约束是它唯一的读取边界。
+  需要时把目录加进插件的 `workspaceRoot`，或在那个项目自己的会话里打开。
 - **滚动位置记忆只在同一次客户端会话内有效**：行号按地址记在内存，插件重载或 dsh 重启后不保留。
-- 默认 `mode: manual` 不抢 tab；如果期望「点文件就出 docu.md」，需要显式配置 `mode: auto`。
+- 默认 `mode: manual` 不抢点击；如果期望「点文件就出 docu.md」，在设置卡片里把 `mode` 改成 `auto`
+  （或显式配置 `mode: auto`）。
   1.0.1 起若装了 `dsh-better-sidebar`（其 editor tab 以 `extension` 档认领一切文件），还需在
   patch 配置里加 `priority: extension`：本插件同档下用更长的全地址 pattern 赢得平局裁决
   （1.0.0 的短 `*.md` 模式在 `builtin` 档永远排不赢）。`unsupported` 提示卡在 `extension`

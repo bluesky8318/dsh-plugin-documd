@@ -10,14 +10,18 @@
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import type { RootRequest } from './paths'
+
+/** Scope of a request that names neither a session nor a hint. */
+const UNSCOPED: RootRequest = { scope: 'absolute' }
 
 /** One issued capability. */
 export interface TokenRecord {
   readonly token: string
   /** Path the token was issued for (workspace-relative or absolute). */
   readonly path: string
-  /** Session whose workspace scoped the issuance; `undefined` for absolute addresses. */
-  readonly sessionId: string | undefined
+  /** Session and scope whose workspace authorized the issuance; kept for later reads. */
+  readonly scope: RootRequest
   readonly filename: string
   readonly expiresAt: number
 }
@@ -43,15 +47,17 @@ export class TokenStore {
    * @param path - path the viewer may read.
    * @param filename - basename shown in the UI.
    * @param ttlMs - lifetime in milliseconds.
-   * @param sessionId - session whose workspace scopes later reads.
+   * @param scope - session and address scope that authorized the read; every later
+   *   file/asset request through this token is resolved with the same roots
+   *   (defaults to the session-less scope).
    * @returns the record, including the token string.
    */
-  issue(path: string, filename: string, ttlMs: number, sessionId?: string): TokenRecord {
+  issue(path: string, filename: string, ttlMs: number, scope: RootRequest = UNSCOPED): TokenRecord {
     const token = randomBytes(24).toString('hex')
     const record: TokenRecord = {
       token,
       path,
-      sessionId,
+      scope,
       filename,
       expiresAt: Date.now() + Math.max(1_000, ttlMs),
     }

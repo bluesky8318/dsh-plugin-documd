@@ -1,16 +1,30 @@
 /**
  * The docu.md tab body: `sidebar.right.pane.tab` under the viewer kind.
  *
- * The document itself is read through the host half (token-scoped), then handed
- * to the iframe with `OPEN_DOCUMENT`. Rendering, diagram code blocks, theme
- * switching and syntax highlighting all happen inside the vendored engine; this
- * component only owns the session, the frame lifetime, and the bridge.
+ * Rendering itself lives in `document-frame`; this component owns what is
+ * specific to the right column — the "打开方式" switch, the "渲染位置"
+ * toggle, and the relation to the conversation view:
+ *
+ *   - surface = conversation + the view is showing for this session
+ *     → publish the address and close this tab, so the document is not
+ *       rendered twice and the column springs back to how it was. (An open
+ *       that went through the right column's navigation never gets this far:
+ *       `open-redirect` answers it before a tab exists. This is the path for
+ *       a tab that was restored, revealed, or opened by a caller the redirect
+ *       does not see.);
+ *   - surface = conversation + another view is showing
+ *     → render here as usual, with a one-line hint above the document;
+ *   - surface = sidebar → render here as usual (no view exists to mirror to).
+ *
+ * The tab's session also authorizes the file read: it travels with every
+ * token request, so the host checks the file against that session's workspace
+ * instead of the deployment default.
  *
  * @module dsh-plugin-documd/client/preview-tab
  */
 
 import type { ReactElement } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   InjectFace,
   PropsLocale,
@@ -21,24 +35,27 @@ import type {
   DocumentPreviewProps,
 } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import {
-  API_PREFIX,
-  VIEWER_KIND,
-  VIEWER_PREFIX,
-  formatFileAddress,
-  type SessionResponse,
-} from '../shared/contract'
-import { createSession, readDocument, resolveThemeId, revokeSession } from './api'
+  consumeSidebarOpen,
+  isConversationViewActive,
+  isSidebarPinned,
+  publishDocument,
+} from './conversation-store'
+import { DocumdBoundary } from './boundary'
+import { DocumentFrame } from './document-frame'
 import { getDocumentActions } from './document-bridge'
-import { postToViewer, readViewerMessage } from './iframe-bridge'
 import { LOCALE_NAMESPACE } from './locales'
-import { ErrorPane, LoadingPane } from './panes'
-import { clearChoice, readChoice, shouldReopenWith, writeChoice } from './preferences'
-import { detectDarkAppearance, subscribeAppearance } from './theme'
+import { clearChoice, readChoice, shouldReopenWith } from './preferences'
+import type { SettingsController } from './settings'
+import { SurfaceToggle } from './settings-card'
+import { ViewerSwitcher } from './viewer-switcher'
+import { report } from './telemetry'
 
 /** One other type that can render the same address. */
 export interface AlternativeViewer {
   readonly kind: string
   readonly title: string
+  /** Host definition id, shown when two viewers share a title. */
+  readonly id?: string
 }
 
 /** The host-navigation and switching helpers the registration injects. */
@@ -57,10 +74,29 @@ export interface PreviewTabInjected {
    * @param tabId - the tab to replace.
    */
   readonly openWithKind: (address: string, kind: string, tabId?: string) => void
-  /** Whether the choice is remembered per extension. */
-  readonly rememberChoice: boolean
   /** Version segment the viewer bundle is served under (`immutable` cache). */
   readonly assetVersion: string
+  /** The plugin settings, read live (the render location can change while a tab is open). */
+  readonly settings: SettingsController
+  /**
+   * Close the session's tabs of this plugin that show `address`, after that
+   * document moved to the conversation view.
+   * @param sessionId - the session the tabs belong to.
+   * @param address - the document that moved.
+   */
+  readonly dismissMirrorsOf: (sessionId: string, address: string) => void
+  /**
+   * Close a tab of one session after its document moved to the conversation
+   * view, collapsing the column first when nothing else was open in it.
+   * @param sessionId - the session the tab belongs to.
+   * @param tabId - the tab to close.
+   */
+  readonly dismissTab: (sessionId: string, tabId: string) => void
+  /**
+   * Close the session's docu.md tabs that only mirror the conversation view.
+   * @param sessionId - the session whose tabs to settle.
+   */
+  readonly dismissMirrored: (sessionId: string) => void
 }
 
 /** Extra props used when the same body runs inside dsh's document tab. */
@@ -80,101 +116,65 @@ export type PreviewTabProps =
   & PropsLocale<typeof LOCALE_NAMESPACE>
   & PreviewTabExtras
 
-type LoadState =
-  | { readonly kind: 'loading' }
-  /** Token issued: the viewer iframe is already booting while the text loads. */
-  | { readonly kind: 'opening'; readonly session: SessionResponse }
-  | {
-    readonly kind: 'ready'
-    readonly session: SessionResponse
-    readonly content: string
-  }
-  | { readonly kind: 'error'; readonly message: string }
-
-/** Timings for one open, reported to `POST /api/metrics` (debug diagnostics). */
-interface OpenTiming {
-  readonly started: number
-  readonly marks: Record<string, number>
-  viewer?: Readonly<Record<string, number>>
-}
-
-function nowMs(): number {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now()
-}
-
-function roundMs(value: number): number {
-  return Math.round(value * 10) / 10
-}
+/**
+ * Whether this body hands its document to the conversation view.
+ *
+ * `pending` lasts the one render before the effect has looked at the view; the
+ * frame is not mounted meanwhile, so a hand-off never flashes the sidebar.
+ */
+type Handoff = 'sidebar' | 'pending' | 'handed-off'
 
 /**
- * Report one open's phase timings to the host.
+ * Props dsh's document tab hands to a `text-pages` implementation.
  *
- * The host keeps them in memory and echoes them from `/api/diagnostics` while
- * `debug: true`; this is a diagnostics channel, so failures are ignored.
+ * The document slot declares no injection face, so the navigation helpers are
+ * read from the registration through `getDocumentActions()` instead.
  */
-function reportTiming(address: string, timing: OpenTiming | null): void {
-  if (!timing) return
-  try {
-    void fetch(`${API_PREFIX}/metrics`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      keepalive: true,
-      body: JSON.stringify({
-        kind: 'open',
-        address,
-        timeline: { ...timing.marks, total: roundMs(nowMs() - timing.started) },
-        viewer: timing.viewer,
-      }),
-    }).catch(() => {})
-  } catch {
-    // Telemetry must never affect the preview.
-  }
-}
-
-/** Props dsh's document tab hands to a `text-pages` implementation. */
 export type DocumdDocumentBodyProps =
   & DocumentPreviewProps
-  & InjectFace<PreviewTabInjected>
   & PropsLocale<typeof LOCALE_NAMESPACE>
-
-/** Line the reader had reached, kept across hide/show and tab reopen. */
-const scrollMemory = new Map<string, number>()
-
-function describeError(error: unknown): string {
-  if (error instanceof Error) return error.message
-  return String(error)
-}
 
 /**
  * Render one file through the docu.md iframe.
- * @param props - tab information, copy, and the injected navigation helper.
+ * @param props - tab information, copy, and the injected navigation helpers.
  * @returns the frame, a loading line, or an explicit failure card.
  */
 export function PreviewTab(props: PreviewTabProps): ReactElement {
+  return (
+    <DocumdBoundary where="tab" t={props.t}>
+      <PreviewTabBody {...props} />
+    </DocumdBoundary>
+  )
+}
+
+function PreviewTabBody(props: PreviewTabProps): ReactElement {
   const {
     useTabInfo,
     t,
     openResource,
     alternatives,
     openWithKind,
-    rememberChoice,
     assetVersion,
+    settings,
+    dismissTab,
+    sessionId,
     suppliedContent,
     addressOverride,
     showSwitcher = true,
   } = props
   const info = useTabInfo()
   const address = addressOverride ?? info.tab.navigation.address
-  const frameRef = useRef<HTMLIFrameElement | null>(null)
-  const stateRef = useRef<LoadState>({ kind: 'loading' })
-  const deliveredRef = useRef('')
+  const tabId: string = info.tab.id
+  const settingsSnapshot = useSyncExternalStore(settings.subscribe, settings.getSnapshot)
+  const surface = settingsSnapshot.values.surface
+  const rememberChoice = settingsSnapshot.values.rememberChoice
   const preferenceApplied = useRef(false)
-  const timingRef = useRef<OpenTiming | null>(null)
-  const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [, setResetTick] = useState(0)
-
-  stateRef.current = state
+  // Inside dsh's own document tab (`showSwitcher: false`) the user picked this
+  // renderer from the host's toolbar: render, never hand off.
+  const [handoff, setHandoff] = useState<Handoff>(() =>
+    surface === 'conversation' && showSwitcher ? 'pending' : 'sidebar',
+  )
 
   /**
    * Apply a remembered "preview method" choice once per tab.
@@ -191,237 +191,85 @@ export function PreviewTab(props: PreviewTabProps): ReactElement {
     const remembered = readChoice(address)
     if (!shouldReopenWith(remembered)) return
     try {
-      openWithKind(address, remembered, info.tab.id)
+      openWithKind(address, remembered, tabId)
     } catch {
       clearChoice(address)
     }
-  }, [address, info.tab.id, openWithKind, rememberChoice, showSwitcher])
+  }, [address, tabId, openWithKind, rememberChoice, showSwitcher])
 
+  // Conversation view: mirror every open; hand off only when it is showing
+  // and the document was not asked for in the right column. (Normally the
+  // open was already answered by the view — `open-redirect` — and no tab is
+  // mounted at all; this is the path for an open that bypassed it.)
   useEffect(() => {
-    if (!address) {
-      setState({ kind: 'error', message: 'this tab has no file address' })
+    if (handoff !== 'pending') return
+    const requestedSidebar = address ? isSidebarPinned(address) || consumeSidebarOpen(address) : false
+    const viewActive = isConversationViewActive(sessionId)
+    if (address && !requestedSidebar) publishDocument(sessionId, address)
+    report('client.handoff', { address, sessionId, tabId, surface, viewActive, requestedSidebar })
+    if (address && surface === 'conversation' && viewActive && !requestedSidebar) {
+      setHandoff('handed-off')
+      dismissTab(sessionId, tabId)
       return
     }
+    setHandoff('sidebar')
+  }, [handoff, address, sessionId, tabId, dismissTab, surface])
 
-    const controller = new AbortController()
-    let live = true
-    let issuedToken: string | undefined
-    deliveredRef.current = ''
-    setState({ kind: 'loading' })
-
-    const timing: OpenTiming = { started: nowMs(), marks: {} }
-    timingRef.current = timing
-    const lap = (name: string): void => {
-      timing.marks[name] = roundMs(nowMs() - timing.started)
-    }
-
-    void (async () => {
-      const session = await createSession(address, detectDarkAppearance(), controller.signal)
-      lap('session')
-      if (!live) {
-        revokeSession(session.token)
-        return
-      }
-      issuedToken = session.token
-      if (session.category !== 'viewer') {
-        throw new Error(`the host classified this file as ${session.category}`)
-      }
-
-      // Mount the iframe as soon as the token exists: its ~0.6–0.9s boot then
-      // overlaps the document read instead of following it. The frame is handed
-      // the text through `deliver()` once VIEWER_READY and the content are both
-      // in, whichever arrives last.
-      setState({ kind: 'opening', session })
-
-      const content = suppliedContent ?? (await readDocument(session.token, controller.signal)).content
-      lap('content')
-      if (!live) return
-      setState({ kind: 'ready', session, content })
-    })().catch((error: unknown) => {
-      if (!live) return
-      setState({ kind: 'error', message: describeError(error) })
-    })
-
-    return () => {
-      live = false
-      controller.abort()
-      if (issuedToken) revokeSession(issuedToken)
-    }
-  }, [address, attempt, suppliedContent])
-
-  /** Hand the loaded document to the viewer exactly once per token. */
-  const deliver = (): void => {
-    const current = stateRef.current
-    const frame = frameRef.current
-    if (current.kind !== 'ready' || !frame) return
-    if (deliveredRef.current === current.session.token) return
-    deliveredRef.current = current.session.token
-    if (timingRef.current) {
-      timingRef.current.marks.deliver = roundMs(nowMs() - timingRef.current.started)
-    }
-
-    const path = current.session.path
-    const slash = path.lastIndexOf('/')
-    const fileDir = slash >= 0 ? path.slice(0, slash + 1) : ''
-    const line = scrollMemory.get(address)
-    postToViewer(frame, {
-      type: 'OPEN_DOCUMENT',
-      content: current.content,
-      filename: current.session.filename,
-      fileDir,
-      ...(line && line > 1 ? { targetLine: line } : {}),
-    })
-  }
-  const deliverRef = useRef(deliver)
-  deliverRef.current = deliver
-
+  // A tab that is already open is revealed, not mounted, when its file is
+  // clicked again: mirror (and, on the conversation surface with the view
+  // showing, hand off) on that reveal too. A pinned tab keeps its document.
+  const visible = info.tab.visible
   useEffect(() => {
-    const onMessage = (event: MessageEvent): void => {
-      const message = readViewerMessage(event, frameRef.current)
-      if (!message) return
-
-      switch (message.type) {
-        case 'VIEWER_READY':
-          if (timingRef.current) {
-            timingRef.current.marks.ready = roundMs(nowMs() - timingRef.current.started)
-            if (message.timing) timingRef.current.viewer = message.timing
-          }
-          deliverRef.current()
-          break
-        case 'VIEWER_RENDERED': {
-          const timing = timingRef.current
-          if (timing) {
-            timing.marks.rendered = roundMs(nowMs() - timing.started)
-            if (message.timing) timing.viewer = message.timing
-          }
-          reportTiming(address, timing)
-          timingRef.current = null
-          break
-        }
-        case 'EXPORT_RESULT':
-          break
-        case 'VIEWER_SCROLL_LINE_CHANGED':
-          if (Number.isFinite(message.line) && message.line > 0) {
-            scrollMemory.set(address, message.line)
-          }
-          break
-        case 'WORKSPACE_NAVIGATE': {
-          const next = formatFileAddress(address, message.path)
-          if (next) openResource(next)
-          break
-        }
-        case 'OPEN_URL':
-          window.open(message.url, '_blank', 'noopener,noreferrer')
-          break
-        case 'VIEWER_ERROR':
-          setState({ kind: 'error', message: message.message || 'the viewer failed to render' })
-          break
-        default:
-          break
-      }
+    if (!showSwitcher || !visible || handoff !== 'sidebar' || !address) return
+    const requestedSidebar = consumeSidebarOpen(address)
+    if (requestedSidebar) return
+    publishDocument(sessionId, address)
+    const viewActive = isConversationViewActive(sessionId)
+    report('client.reveal', { address, sessionId, tabId, surface, viewActive, pinned: isSidebarPinned(address) })
+    if (surface === 'conversation' && viewActive && !isSidebarPinned(address)) {
+      setHandoff('handed-off')
+      dismissTab(sessionId, tabId)
     }
+  }, [visible, showSwitcher, handoff, address, sessionId, dismissTab, surface])
 
-    window.addEventListener('message', onMessage)
-    return () => {
-      window.removeEventListener('message', onMessage)
-    }
-  }, [address, openResource])
-
-  // Theme follows the host surface; the viewer applies it without a reload.
-  useEffect(
-    () => subscribeAppearance((dark) => {
-      void resolveThemeId(dark)
-        .then((themeId) => {
-          if (themeId) postToViewer(frameRef.current, { type: 'SYNC_HOST_UI', themeId })
-        })
-        .catch(() => {
-          // A theme probe failing must never break the preview.
-        })
-    }),
-    [],
-  )
-
-  if (state.kind === 'loading') {
-    return <LoadingPane label={t('viewer.loading')} />
+  if (handoff !== 'sidebar') {
+    return <div className="dm-pane" data-documd-handoff={handoff} />
   }
-
-  if (state.kind === 'error') {
-    return (
-      <ErrorPane
-        message={t('viewer.error', { message: state.message })}
-        retryLabel={t('viewer.retry')}
-        onRetry={() => {
-          setAttempt((value) => value + 1)
-        }}
-      />
-    )
-  }
-
-  // `opening` and `ready` both have a session: the frame mounts as soon as the
-  // token exists, and the document is pushed in when it arrives.
-  const session = state.session
-  const waiting = state.kind === 'opening'
-  const choices = showSwitcher ? alternatives(address) : []
 
   return (
-    <div className="dm-pane">
-      {showSwitcher && (
-        <div className="dm-switch" data-documd-switch>
-          <span className="dm-switch-label">{t('switch.label')}</span>
-          <select
-            className="dm-switch-select"
-            value={VIEWER_KIND}
-            onChange={(event) => {
-              const kind = event.currentTarget.value
-              if (!kind || kind === VIEWER_KIND) return
-              if (rememberChoice) writeChoice(address, kind)
-              try {
-                openWithKind(address, kind, info.tab.id)
-              } catch {
-                // An unregistered kind is a stale option; stay on this viewer.
-                clearChoice(address)
-              }
-            }}
-          >
-            <option value={VIEWER_KIND}>{t('switch.current')}</option>
-            {choices.map((choice) => (
-              <option key={choice.kind} value={choice.kind}>{choice.title}</option>
-            ))}
-          </select>
-          {
-            rememberChoice && (
-              <button
-                type="button"
-                className="dm-switch-reset"
-                onClick={() => {
-                  clearChoice(address)
-                  setResetTick((value) => value + 1)
-                }}
-              >
-                {t('switch.reset')}
-              </button>
-            )
-          }
-        </div>
+    <DocumentFrame
+      address={address}
+      sessionId={sessionId}
+      assetVersion={assetVersion}
+      t={t}
+      openResource={openResource}
+      {...(suppliedContent === undefined ? {} : { suppliedContent })}
+      attempt={attempt}
+      onRetry={() => {
+        setAttempt((value) => value + 1)
+      }}
+      toolbar={() => (
+        <>
+          {surface === 'conversation' && (
+            <div className="dm-hint" data-documd-hint>
+              {t('conversation.hint', { view: t('view.title') })}
+            </div>
+          )}
+          {showSwitcher && (
+            <div className="dm-switch" data-documd-switch>
+              <SurfaceToggle settings={settings} t={t} />
+              <ViewerSwitcher
+                t={t}
+                address={address}
+                alternatives={alternatives(address)}
+                openWith={(file, kind) => openWithKind(file, kind, tabId)}
+                remember={rememberChoice}
+              />
+            </div>
+          )}
+        </>
       )}
-      <iframe
-        ref={frameRef}
-        key={session.token}
-        className="dm-frame"
-        title={session.filename}
-        src={`${VIEWER_PREFIX}/${assetVersion}/index.html?token=${encodeURIComponent(session.token)}&theme=${encodeURIComponent(session.themeId)}`}
-        onLoad={() => {
-          const timing = timingRef.current
-          if (timing) timing.marks.iframeLoad = roundMs(nowMs() - timing.started)
-          deliverRef.current()
-        }}
-      />
-      {waiting && (
-        <div className="dm-overlay">
-          <LoadingPane label={t('viewer.loading')} />
-        </div>
-      )}
-    </div>
+    />
   )
 }
 
@@ -438,19 +286,16 @@ export function PreviewTab(props: PreviewTabProps): ReactElement {
 export function DocumdDocumentBody(props: DocumdDocumentBodyProps): ReactElement | null {
   const content: DocumentContent = props.content
   if (content.kind !== 'text') return null
-  const actions = getDocumentActions() ?? {
-    openResource: () => {},
-    alternatives: () => [],
-    openWithKind: () => {},
-    rememberChoice: false,
-  }
+  const actions = getDocumentActions()
   return (
-    <PreviewTab
-      {...(props as unknown as PreviewTabProps)}
-      {...actions}
-      suppliedContent={content.text}
-      addressOverride={props.resourceAddress}
-      showSwitcher={false}
-    />
+    <DocumdBoundary where="document" t={props.t}>
+      <DocumentFrame
+        address={props.resourceAddress}
+        assetVersion={actions?.assetVersion ?? ''}
+        t={props.t}
+        openResource={actions?.openResource ?? (() => {})}
+        suppliedContent={content.text}
+      />
+    </DocumdBoundary>
   )
 }

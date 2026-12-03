@@ -40,6 +40,12 @@ export type HostToViewerMessage =
     readonly filename: string
     readonly fileDir: string
     readonly targetLine?: number
+    /**
+     * The token this document was issued. A frame that stays alive across
+     * documents switches to it for asset requests; a viewer that does not
+     * know the field keeps using the token from its own URL.
+     */
+    readonly token?: string
   }
   | {
     readonly type: 'UPDATE_CONTENT'

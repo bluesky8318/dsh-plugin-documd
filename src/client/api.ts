@@ -14,26 +14,31 @@ import { API_PREFIX, type ApiErrorBody, type FileResponse, type SessionResponse 
 export class PreviewApiError extends Error {
   readonly code: string
   readonly status: number
+  /** For `outside_workspace`: the roots the file would have to be inside. */
+  readonly roots: readonly string[]
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, roots: readonly string[] = []) {
     super(message)
     this.name = 'PreviewApiError'
     this.status = status
     this.code = code
+    this.roots = roots
   }
 }
 
 async function readError(response: Response): Promise<PreviewApiError> {
   let code = `http_${response.status}`
   let message = response.statusText || 'request failed'
+  let roots: readonly string[] = []
   try {
     const body = (await response.json()) as Partial<ApiErrorBody>
     if (typeof body.error === 'string' && body.error) code = body.error
     if (typeof body.message === 'string' && body.message) message = body.message
+    if (Array.isArray(body.roots)) roots = body.roots.filter((root): root is string => typeof root === 'string')
   } catch {
     // A non-JSON error (a proxy page, for instance) keeps the status text.
   }
-  return new PreviewApiError(response.status, code, message)
+  return new PreviewApiError(response.status, code, message, roots)
 }
 
 /**
@@ -41,17 +46,28 @@ async function readError(response: Response): Promise<PreviewApiError> {
  * @param address - a `dsh-resource://file/…` address.
  * @param dark - whether the host currently draws its dark palette.
  * @param signal - aborts the request when the tab navigates or closes.
+ * @param sessionId - the session whose tab or view is asking; it authorizes
+ *   addresses that name no session of their own.
  * @returns the issued session.
  */
 export async function createSession(
   address: string,
   dark: boolean,
   signal?: AbortSignal,
+  sessionId?: string,
+  options: { readonly frame?: boolean } = {},
 ): Promise<SessionResponse> {
   const response = await fetch(`${API_PREFIX}/session`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ address, dark }),
+    body: JSON.stringify({
+      address,
+      dark,
+      ...(sessionId ? { sessionId } : {}),
+      // A persistent frame asks for the longer-lived token: its documents
+      // change without the iframe reloading.
+      ...(options.frame ? { frame: true } : {}),
+    }),
     ...(signal ? { signal } : {}),
   })
   if (!response.ok) throw await readError(response)

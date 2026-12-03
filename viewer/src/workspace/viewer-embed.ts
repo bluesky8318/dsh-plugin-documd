@@ -64,6 +64,8 @@ type IncomingMessage = {
   format?: string;
   requestId?: string;
   title?: string;
+  /** Token issued for this document; a frame that outlives it switches to it. */
+  token?: string;
 };
 
 function post(type: string, payload: Record<string, unknown> = {}): void {
@@ -150,6 +152,13 @@ async function openDocument(message: IncomingMessage): Promise<void> {
   currentDocumentPath = documentPath;
   document.title = filename;
   document.documentElement.dataset.viewerFilename = filename;
+
+  // One frame can show several documents in a row. Each open comes with its
+  // own (short-lived) token, so asset requests must follow the latest one
+  // instead of the token the frame was loaded with.
+  if (typeof message.token === 'string' && message.token) {
+    dshPlatform.setToken(message.token);
+  }
 
   // Relative images are rewritten to the plugin's asset endpoint using this
   // document's directory; it has to be set before the render starts.

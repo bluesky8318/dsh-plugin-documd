@@ -10,11 +10,27 @@
        stylesheet instead). Without the placeholder every first render waits
        out the gate's 1500 ms deadline before painting. -->
   <style id="mv-content-styles"></style>
+  <script>
+    // Paint the page in the host's colours before the engine boots (the theme
+    // bundle replaces these variables later). The host names the theme in the
+    // URL; without one the page stays light.
+    (function () {
+      try {
+        var theme = new URLSearchParams(location.search).get('theme') || '';
+        var dark = theme.indexOf('dark') !== -1;
+        var bg = dark ? '#1e1e1e' : '#ffffff';
+        var fg = dark ? '#cccccc' : '#1f1f1f';
+        document.documentElement.style.setProperty('--docu-boot-bg', bg);
+        document.documentElement.style.setProperty('--docu-boot-fg', fg);
+      } catch (error) { /* stay light */ }
+    })();
+  </script>
   <style>
     html, body { height: 100%; margin: 0; padding: 0; }
     body {
       overflow: hidden;
-      background: var(--md-page-bg, var(--color-bg-surface, #ffffff));
+      background: var(--md-page-bg, var(--color-bg-surface, var(--docu-boot-bg, #ffffff)));
+      color: var(--vscode-foreground, var(--docu-boot-fg, #1f1f1f));
       font-family: var(--ds-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
     }
     /* The engine scrolls the element returned by `target.closest('#markdown-wrapper')`

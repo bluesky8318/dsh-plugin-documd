@@ -18,7 +18,7 @@ import {
   writeChoice,
   type ChoiceStorage,
 } from '../src/client/preferences.ts'
-import { planRegistrations } from '../src/client/registration.ts'
+import { planRegistrations, wantsConversationView } from '../src/client/registration.ts'
 
 function memoryStorage(): ChoiceStorage {
   const data = new Map<string, string>()
@@ -30,48 +30,93 @@ function memoryStorage(): ChoiceStorage {
 }
 
 describe('planRegistrations', () => {
+  const nothing = {
+    viewer: false,
+    native: false,
+    unsupported: false,
+    documentPreviews: false,
+    fileAction: false,
+  }
+
   it('registers nothing when off', () => {
-    expect(planRegistrations({ ...FALLBACK_OPTIONS, mode: 'off' })).toEqual({
-      viewer: false,
-      native: false,
-      unsupported: false,
-      documentPreviews: false,
-      priority: 'builtin',
-    })
+    expect(planRegistrations({ ...FALLBACK_OPTIONS, mode: 'off' })).toEqual(nothing)
+    expect(planRegistrations({ ...FALLBACK_OPTIONS, mode: 'off', priority: 'extension' })).toEqual(nothing)
   })
 
-  it('never claims a tab in manual mode', () => {
-    const plan = planRegistrations({ ...FALLBACK_OPTIONS, mode: 'manual', priority: 'extension' })
-    expect(plan.viewer).toBe(false)
-    expect(plan.native).toBe(false)
-    // The office/archive card still beats the official text dump.
-    expect(plan.unsupported).toBe(true)
-    expect(plan.documentPreviews).toBe(true)
-    expect(plan.priority).toBe('builtin')
+  it('manual mode only makes the viewer nameable, never the click target', () => {
+    for (const priority of ['extension', 'builtin', 'fallback'] as const) {
+      const plan = planRegistrations({ ...FALLBACK_OPTIONS, mode: 'manual', priority })
+      // The file-tree action and the view's "open in the sidebar" name the kind.
+      expect(plan.viewer).toBe('fallback')
+      expect(plan.native).toBe(false)
+      // The office/archive card still beats the official text dump.
+      expect(plan.unsupported).toBe('builtin')
+      expect(plan.documentPreviews).toBe(true)
+      expect(plan.fileAction).toBe(true)
+    }
   })
 
   it('claims renderable types in auto mode with the configured band', () => {
     const plan = planRegistrations({ ...FALLBACK_OPTIONS, mode: 'auto', priority: 'fallback' })
-    expect(plan.viewer).toBe(true)
-    expect(plan.native).toBe(true)
-    expect(plan.unsupported).toBe(true)
-    expect(plan.priority).toBe('fallback')
+    expect(plan.viewer).toBe('fallback')
+    expect(plan.native).toBe('fallback')
+    expect(plan.unsupported).toBe('fallback')
+    expect(plan.documentPreviews).toBe(true)
+    expect(plan.fileAction).toBe(true)
+  })
+
+  it('keeps the unsupported card out of the extension band in auto mode', () => {
+    const plan = planRegistrations({ ...FALLBACK_OPTIONS, mode: 'auto', priority: 'extension' })
+    expect(plan.viewer).toBe('extension')
+    expect(plan.native).toBe('extension')
+    expect(plan.unsupported).toBe('builtin')
+  })
+
+  it('offers the conversation view only while documents render in it', () => {
+    for (const mode of ['manual', 'auto'] as const) {
+      expect(wantsConversationView({ mode, surface: 'conversation' })).toBe(true)
+      // The right-column surface must not spend a place in the conversation header.
+      expect(wantsConversationView({ mode, surface: 'sidebar' })).toBe(false)
+    }
+    expect(wantsConversationView({ mode: 'off', surface: 'conversation' })).toBe(false)
+  })
+
+  it('defaults to the conversation surface and falls back to it on garbage', async () => {
+    expect(FALLBACK_OPTIONS.surface).toBe('conversation')
+    const fetcher = (async () => new Response(JSON.stringify({ surface: 'float' }), { status: 200 })) as typeof fetch
+    expect((await loadPreviewOptions(fetcher)).surface).toBe('conversation')
+    const missing = (async () => new Response('{}', { status: 200 })) as typeof fetch
+    expect((await loadPreviewOptions(missing)).surface).toBe('conversation')
+    const sidebar = (async () => new Response(JSON.stringify({ surface: 'sidebar' }), { status: 200 })) as typeof fetch
+    expect((await loadPreviewOptions(sidebar)).surface).toBe('sidebar')
   })
 })
+
 
 describe('loadPreviewOptions', () => {
   it('reads the host answer', async () => {
     const fetcher = async () => new Response(JSON.stringify({
       mode: 'auto',
+      surface: 'conversation',
       priority: 'extension',
       rememberChoice: false,
+      debug: true,
     }), { status: 200 })
     expect(await loadPreviewOptions(fetcher as typeof fetch)).toEqual({
       mode: 'auto',
+      surface: 'conversation',
       priority: 'extension',
       rememberChoice: false,
+      debug: true,
       assetVersion: ASSET_VERSION,
     })
+  })
+
+  it('reads debug as false unless the host says true', async () => {
+    const fetcher = async () => new Response(JSON.stringify({ mode: 'auto' }), { status: 200 })
+    expect((await loadPreviewOptions(fetcher as typeof fetch)).debug).toBe(false)
+    const garbage = async () => new Response(JSON.stringify({ mode: 'auto', debug: 'yes' }), { status: 200 })
+    expect((await loadPreviewOptions(garbage as typeof fetch)).debug).toBe(false)
   })
 
   it('falls back to "available, never claims" on garbage', async () => {
