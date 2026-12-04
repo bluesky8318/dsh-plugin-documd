@@ -6,7 +6,7 @@
  * message names, and that a future viewer change fails to compile instead of
  * failing silently at runtime.
  *
- * @module dsh-plugin-documd/client/iframe-bridge
+ * @module dsh-plugin-zn-documd/client/iframe-bridge
  */
 
 /** Per-phase timings the viewer reports (milliseconds). */

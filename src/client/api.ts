@@ -5,7 +5,7 @@
  * `POST /session`, gets a short-lived token plus the resolved path back, and
  * every later read names that token.
  *
- * @module dsh-plugin-documd/client/api
+ * @module dsh-plugin-zn-documd/client/api
  */
 
 import { API_PREFIX, type ApiErrorBody, type FileResponse, type SessionResponse } from '../shared/contract'

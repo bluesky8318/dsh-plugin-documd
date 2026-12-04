@@ -3,7 +3,7 @@
  * string a user can see lives here; the `locale` option on each slot
  * registration turns these dictionaries into the typed `t` seat.
  *
- * @module dsh-plugin-documd/client/locales
+ * @module dsh-plugin-zn-documd/client/locales
  */
 
 /** Locale namespace of the browser half (also the `locale` option on registrations). */
@@ -115,7 +115,7 @@ export const en: Record<DocumdLocaleKey, string> = {
   'surface.label': 'Render in',
   'surface.conversation': 'Conversation view',
   'surface.sidebar': 'Right sidebar',
-  'surface.toggleHelp': 'This changes the plugin setting (Settings → Plugins → docu.md) and applies to every session.',
+  'surface.toggleHelp': 'This changes the plugin setting (Settings → Plugins → Zn docu.md Preview) and applies to every session.',
   'surface.writing': 'Saving…',
   'surface.writeFailed': 'The setting could not be saved.',
   'surface.readonly': 'The plugin settings cannot be changed here.',
@@ -186,7 +186,7 @@ export const zh: Record<DocumdLocaleKey, string> = {
   'surface.label': '渲染位置',
   'surface.conversation': '会话视图',
   'surface.sidebar': '右侧栏',
-  'surface.toggleHelp': '修改的是插件配置（设置 → 插件 → docu.md），对所有会话生效。',
+  'surface.toggleHelp': '修改的是插件配置（设置 → 插件 → Zn docu.md 预览），对所有会话生效。',
   'surface.writing': '正在保存…',
   'surface.writeFailed': '设置没有保存成功。',
   'surface.readonly': '这里不能修改插件配置。',

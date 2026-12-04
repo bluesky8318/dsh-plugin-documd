@@ -17,7 +17,7 @@
  * the values `/api/options` reported and every write reports `false`, so the
  * UI can say why a control is disabled instead of failing silently.
  *
- * @module dsh-plugin-documd/client/settings
+ * @module dsh-plugin-zn-documd/client/settings
  */
 
 import type { Context } from '@deepseek-ai/cordis'

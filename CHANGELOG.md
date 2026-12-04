@@ -3,6 +3,42 @@
 版本按时间倒序。安装时始终**零构建**（`lib/` 与 `assets/viewer/` 随包提交），
 因此每个 tag 对应的源码树都是可安装的完整树。
 
+## 2.0.0（2026-12-04）— 包名改为 `dsh-plugin-zn-documd`，显示名改为「Zn docu.md 预览」
+
+这是一次**插件身份改名**，不是 docu.md 渲染引擎升级。GitHub 仓库同步改为
+`bluesky8318/dsh-plugin-zn-documd`，旧仓库地址由 GitHub 保留重定向；中英文显示名分别为
+「Zn docu.md 预览」和「Zn docu.md Preview」。历史提交、tag 与 Release 均保留。
+
+### 安装与配置迁移
+
+包名同时是 Cordis 插件 id、客户端模块 id、设置卡片 key 和若干派生注册 id 的前缀。
+因此 2.0.0 不能视为旧包的原位升级：旧配置行不会自动改名，公开插件索引也必须指向新包名和新版本。
+先记录旧设置卡片中的自定义值，再执行：
+
+```sh
+dsh plugin --profile desktop remove dsh-plugin-documd
+dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-zn-documd#v2.0.0
+```
+
+重新安装后，在 **设置 → 插件 → Zn docu.md 预览** 手动恢复旧包的自定义值。配置键不变，逐项对应即可：
+`mode: auto → 自动`、`surface: conversation → 会话视图`、`priority: extension → extension`；
+若旧值不同，以之前记录的值为准。普通用户仍按 README 的安装命令操作，不要同时启用新旧两个包。
+
+### 为兼容而保留的协议与存储
+
+以下名字是已有文档、宿主入口或浏览器持久化状态的一部分，**不随包名改动**：
+
+- HTTP 路由 `/docu-preview`；
+- tab kind `documd`、`documd-native`、`documd-unsupported`；会话视图 id `documd`；locale namespace `documd`；
+- localStorage 键 `dsh-plugin-documd:preview-choice`、`dsh.documd.conversation.` 与 `dsh-documd:` 前缀。
+
+「打开方式」和「用 docu.md 阅读」中的 docu.md 指渲染引擎，也保留原名；插件列表、设置卡片及设置跳转提示
+使用新品牌名。这样改名不会清空「打开方式」选择、会话最近打开记录或 viewer 自身设置。新增命名单测固定这些兼容边界，
+`PLUGIN_ID`、package/lock、tsdown 客户端握手、bundle 配置和派生注册 id 则全部使用新包名。
+
+版本号在 `package.json`、`package-lock.json` 与 `ASSET_VERSION` 统一升至 `2.0.0`；viewer 资产路径随之变为
+`/docu-preview/viewer/2.0.0/…`。渲染功能与 1.1.0 保持一致。
+
 ## 1.1.0（2026-12-03）— 版本协议改为 `engines.dsh` 开放范围 + 会话视图渲染
 
 ### ① 新版 dsh 装不上 → 改用 `engines.dsh: ">=0.2.1-rc.5"`

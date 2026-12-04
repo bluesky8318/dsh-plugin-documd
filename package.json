@@ -1,6 +1,6 @@
 {
-  "name": "dsh-plugin-documd",
-  "version": "1.1.0",
+  "name": "dsh-plugin-zn-documd",
+  "version": "2.0.0",
   "description": "File preview for DeepSeek Harness (dsh), rendering Markdown and code with the docu.md engine inside a sandboxed iframe — in the right sidebar or in the conversation view.",
   "keywords": [
     "deepseek-harness",

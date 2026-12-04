@@ -8,7 +8,7 @@
  * The first signal that is unambiguous wins; a transparent background is
  * ignored rather than mistaken for black.
  *
- * @module dsh-plugin-documd/client/theme
+ * @module dsh-plugin-zn-documd/client/theme
  */
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'

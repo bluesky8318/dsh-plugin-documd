@@ -41,7 +41,7 @@ const lib = {
 const CLIENT_EXTERNALS = ['react', 'react/jsx-runtime']
 
 const client = {
-  name: 'dsh-plugin-documd/client',
+  name: 'dsh-plugin-zn-documd/client',
   entry: { client: 'src/client/index.ts' },
   outDir: 'lib',
   format: 'cjs',
@@ -56,7 +56,7 @@ const client = {
   },
   outputOptions: {
     entryFileNames: 'client.js',
-    banner: 'window.__ModuleLoader__.load({ id: "dsh-plugin-documd", factory: (require) => {',
+    banner: 'window.__ModuleLoader__.load({ id: "dsh-plugin-zn-documd", factory: (require) => {',
     footer: 'return module.exports; } });',
     intro: 'var module = { exports: {} }; var exports = module.exports;',
   },

@@ -25,7 +25,7 @@
  * the `sessionId` hint, else by the workspaces of the sessions that are open
  * right now. `WorkspacePaths` enforces the containment on the real path.
  *
- * @module dsh-plugin-documd/host/routes
+ * @module dsh-plugin-zn-documd/host/routes
  */
 
 import { createReadStream, promises as fs } from 'node:fs'
@@ -449,7 +449,7 @@ export function createRoutes(options: RoutesOptions): {
       sendError(res, 404, 'not_found', error.message)
       return
     }
-    options.log(`[${'dsh-plugin-documd'}] unexpected path error: ${String(error)}`)
+    options.log(`[${'dsh-plugin-zn-documd'}] unexpected path error: ${String(error)}`)
     sendError(res, 500, 'internal', 'could not resolve the requested path')
   }
 

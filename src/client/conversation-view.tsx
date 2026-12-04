@@ -11,7 +11,7 @@
  * column. "打开方式" hands the document to another viewer — other plugins or
  * dsh's own — which opens it in the right column.
  *
- * @module dsh-plugin-documd/client/conversation-view
+ * @module dsh-plugin-zn-documd/client/conversation-view
  */
 
 import type { ReactElement, FormEvent } from 'react'

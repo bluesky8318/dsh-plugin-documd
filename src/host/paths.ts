@@ -19,7 +19,7 @@
  * contains its files. When `realpath` fails but `stat` succeeds, the normalized
  * path is used instead of guessing.
  *
- * @module dsh-plugin-documd/host/paths
+ * @module dsh-plugin-zn-documd/host/paths
  */
 
 import { promises as fs } from 'node:fs'

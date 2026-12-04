@@ -6,7 +6,7 @@
  * keeps the failure local: it reports the error to the client trace, shows a
  * readable card in place, and offers a retry that remounts the child.
  *
- * @module dsh-plugin-documd/client/boundary
+ * @module dsh-plugin-zn-documd/client/boundary
  */
 
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'

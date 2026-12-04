@@ -7,7 +7,7 @@
  * opens it through the same tab registry, which is the extension point future
  * office viewers plug into.
  *
- * @module dsh-plugin-documd/client/unsupported-tab
+ * @module dsh-plugin-zn-documd/client/unsupported-tab
  */
 
 import type { ReactElement } from 'react'

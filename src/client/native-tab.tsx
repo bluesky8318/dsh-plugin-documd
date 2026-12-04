@@ -4,7 +4,7 @@
  * The browser's PDF viewer and `<img>` both load the asset URL directly, so the
  * only work here is issuing the token and keeping its lifetime tied to the tab.
  *
- * @module dsh-plugin-documd/client/native-tab
+ * @module dsh-plugin-zn-documd/client/native-tab
  */
 
 import type { ReactElement } from 'react'

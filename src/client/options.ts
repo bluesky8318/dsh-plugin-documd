@@ -6,7 +6,7 @@
  * a single source of truth; if the route is unreachable the defaults below make
  * the plugin behave like a fresh install.
  *
- * @module dsh-plugin-documd/client/options
+ * @module dsh-plugin-zn-documd/client/options
  */
 
 import {

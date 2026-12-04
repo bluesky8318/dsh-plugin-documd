@@ -15,7 +15,7 @@
  * blank and renders no header tabs, another plugin stole the label), it
  * reports `unavailable` and the caller falls back to the right column.
  *
- * @module dsh-plugin-documd/client/view-switch
+ * @module dsh-plugin-zn-documd/client/view-switch
  */
 
 /** The part of a tab element this bridge uses (structural, for tests). */

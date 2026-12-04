@@ -1,4 +1,4 @@
-﻿/**
+/**
  * dsh (DeepSeek Harness) platform implementation for the docu.md renderer.
  *
  * This code runs inside the viewer iframe that the dsh plugin's host half serves
@@ -40,7 +40,10 @@ import type {
 /** Route prefix registered by the plugin's host half (`src/host/routes.ts`). */
 const API_PREFIX = '/docu-preview/api';
 
-/** localStorage namespace for the viewer's own settings/cache keys. */
+/**
+ * localStorage namespace for the viewer's own settings/cache keys.
+ * Keep the original prefix after the package rename so viewer state survives upgrades.
+ */
 const STORAGE_PREFIX = 'dsh-documd:';
 
 /** Reasonable default while no host token has been set (dev/bare-page usage). */

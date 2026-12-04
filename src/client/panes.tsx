@@ -3,7 +3,7 @@
  * failure card with a retry button, and the neutral card the unsupported / PDF
  * fallbacks build on.
  *
- * @module dsh-plugin-documd/client/panes
+ * @module dsh-plugin-zn-documd/client/panes
  */
 
 import type { ReactElement, ReactNode } from 'react'

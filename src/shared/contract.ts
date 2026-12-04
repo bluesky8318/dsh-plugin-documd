@@ -6,11 +6,11 @@
  * This module must stay dependency-free (no `node:` imports) because the client
  * bundle includes it verbatim.
  *
- * @module dsh-plugin-documd/shared/contract
+ * @module dsh-plugin-zn-documd/shared/contract
  */
 
-/** Plugin id: package name, cordis row id, and locale namespace. */
-export const PLUGIN_ID = 'dsh-plugin-documd'
+/** Plugin id: package name, Cordis row id, and settings namespace. */
+export const PLUGIN_ID = 'dsh-plugin-zn-documd'
 
 /** Route prefix registered on `ctx.webServer` by the host half. */
 export const ROUTE_PREFIX = '/docu-preview'
@@ -26,7 +26,7 @@ export const VIEWER_PREFIX = `${ROUTE_PREFIX}/viewer`
  * with `immutable` cache headers, so a version bump is what invalidates the
  * 3.7 MB `viewer.js` instead of a revalidation on every tab open.
  */
-export const ASSET_VERSION = '1.1.0'
+export const ASSET_VERSION = '2.0.0'
 
 /** Absolute path of a versioned viewer asset, e.g. `index.html`. */
 export function viewerAssetPath(relative = 'index.html', version: string = ASSET_VERSION): string {

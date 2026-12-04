@@ -340,7 +340,7 @@ describe('registerCore', () => {
     registerCore(ctx, manual, createViewerActions(ctx, settingsFor(manual), manual))
     expect(fileActions).toHaveLength(1)
     const action = fileActions[0]!
-    expect(action.id).toBe('dsh-plugin-documd:read')
+    expect(action.id).toBe('dsh-plugin-zn-documd:read')
     expect(action.label()).toBe('action.read')
     expect(action.when({ path: '/w/README.md', isDir: false })).toBe(true)
     expect(action.when({ path: '/w/notes.docx', isDir: false })).toBe(false)
@@ -378,7 +378,7 @@ describe('registerSettingsCard', () => {
     const settings = settingsFor(auto)
     registerSettingsCard(ctx, settings)
     const card = live(registered, 'slot:plugins.bundle.config')[0]?.options
-    expect(card).toMatchObject({ key: 'dsh-plugin-documd' })
+    expect(card).toMatchObject({ key: 'dsh-plugin-zn-documd' })
     const face = (card!.inject as () => { hooks: { settings: { getSnapshot: () => unknown } } })()
     expect(face.hooks.settings.getSnapshot()).toBe(settings.getSnapshot())
   })

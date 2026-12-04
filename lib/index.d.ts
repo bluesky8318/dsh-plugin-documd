@@ -328,7 +328,7 @@ type RenderSurface = (typeof RENDER_SURFACES)[number];
 declare const PRIORITY_BANDS: readonly ["extension", "builtin", "fallback"];
 type PriorityBand = (typeof PRIORITY_BANDS)[number];
 /** 宿主插件名，须与 package.json 的 name 及 cordis.patch.yml 的 id 一致。 */
-declare const name = "dsh-plugin-documd";
+declare const name = "dsh-plugin-zn-documd";
 /** 依赖的服务：webServer 就绪后本插件才会加载。 */
 declare const inject: string[];
 /**

@@ -9,7 +9,7 @@
  * kind is stored per extension (`preferences`), so the next file of that type
  * goes straight to that viewer.
  *
- * @module dsh-plugin-documd/client/viewer-switcher
+ * @module dsh-plugin-zn-documd/client/viewer-switcher
  */
 
 import type { ReactElement } from 'react'

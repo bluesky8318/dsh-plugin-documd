@@ -15,7 +15,7 @@
  * Dependency rule: no `node:` imports; dsh client packages `import type` only
  * (they merge the slot / context tables); runtime externals are react only.
  *
- * @module dsh-plugin-documd/client
+ * @module dsh-plugin-zn-documd/client
  */
 
 import type { Context } from '@deepseek-ai/cordis'

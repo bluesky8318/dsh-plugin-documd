@@ -20,7 +20,7 @@
  * token request, so the host checks the file against that session's workspace
  * instead of the deployment default.
  *
- * @module dsh-plugin-documd/client/preview-tab
+ * @module dsh-plugin-zn-documd/client/preview-tab
  */
 
 import type { ReactElement } from 'react'

@@ -7,12 +7,15 @@
  * (`replaceTab`). A small `localStorage` map keeps that choice per file
  * extension, so reopening a `.md` file does not snap back to the old viewer.
  *
- * @module dsh-plugin-documd/client/preferences
+ * @module dsh-plugin-zn-documd/client/preferences
  */
 
 import { extensionOf, OWN_KINDS } from '../shared/contract'
 
-/** One JSON map for all extensions; entries are tab kinds. */
+/**
+ * One JSON map for all extensions; entries are tab kinds.
+ * Keep the original key after the package rename so existing choices survive upgrades.
+ */
 export const CHOICE_STORAGE_KEY = 'dsh-plugin-documd:preview-choice'
 
 /** The subset of `Storage` used here, so tests can pass a plain stub. */

@@ -6,7 +6,7 @@
  * registration stores the same helpers the pane-tab body receives, and the
  * document body reads them. Type-only import: no runtime cycle.
  *
- * @module dsh-plugin-documd/client/document-bridge
+ * @module dsh-plugin-zn-documd/client/document-bridge
  */
 
 import type { PreviewTabInjected } from './preview-tab'

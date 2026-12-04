@@ -12,7 +12,7 @@
  * 浏览器半边在 src/client/，注册右侧栏 tab 类型（viewer / native / unsupported）
  * 以及可选的「文档」会话视图。
  *
- * @module dsh-plugin-documd
+ * @module dsh-plugin-zn-documd
  */
 
 import { fileURLToPath } from 'node:url'
@@ -231,5 +231,5 @@ export function apply(ctx: Context, config: Config): void {
       dispose()
       routes.tokens.clear()
     }
-  }, 'dsh-plugin-documd: routes')
+  }, 'dsh-plugin-zn-documd: routes')
 }

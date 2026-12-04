@@ -24,7 +24,7 @@
  *   this plugin still appear then, it hands the document to the view and
  *   closes (`preview-tab`). One open, one viewer.
  *
- * @module dsh-plugin-documd/client/registration
+ * @module dsh-plugin-zn-documd/client/registration
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -417,6 +417,7 @@ export function registerCore(ctx: Context, options: PreviewOptions, actions: Vie
         id: DOCUMENT_BODY_ID,
         extensions: renderableExtensions(),
         priority: 'builtin',
+        // This chooser names the rendering engine, not the package display title.
         title: () => 'docu.md',
         loading: 'text-pages',
         wrap: false,

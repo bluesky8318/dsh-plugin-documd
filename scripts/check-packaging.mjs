@@ -106,6 +106,13 @@ function checkExternals(file, allowed) {
 checkExternals('lib/index.js', new Set(Object.keys(manifest.peerDependencies ?? {})))
 checkExternals('lib/client.js', CLIENT_ALLOWED)
 
+// The browser runtime resolves the client module by package id. A stale banner
+// builds successfully but leaves every browser-side registration unloaded.
+const clientBundle = fs.readFileSync(path.join(pluginRoot, 'lib/client.js'), 'utf8')
+if (!clientBundle.includes(`id: "${manifest.name}"`)) {
+  problems.push(`lib/client.js module-loader id does not match package.json name "${manifest.name}"`)
+}
+
 if (problems.length > 0) {
   console.error('✗ packaging is not install-ready:')
   for (const problem of problems) console.error(`  - ${problem}`)

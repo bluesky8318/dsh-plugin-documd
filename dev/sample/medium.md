@@ -1,4 +1,4 @@
-# dsh-plugin-documd 性能样例文档
+# dsh-plugin-zn-documd 性能样例文档
 
 这是一份用于 dev harness 计时的中等长度 Markdown：约 120 行正文、若干代码块与表格。
 它不包含 Mermaid/PlantUML/draw.io 图表，因此打开它不应触发 `iframe-render.html`（12 MB）的加载。
@@ -6,7 +6,7 @@
 ## 快速开始
 
 ```bash
-dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-documd#v1.0.0
+dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-zn-documd#v2.0.0
 dsh
 ```
 
@@ -25,8 +25,8 @@ dsh
 ## 配置项
 
 ```yaml
-- id: dsh-plugin-documd
-  name: dsh-plugin-documd
+- id: dsh-plugin-zn-documd
+  name: dsh-plugin-zn-documd
   config:
     mode: manual
     priority: builtin

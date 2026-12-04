@@ -17,7 +17,7 @@
  * Both the right-column tab (`preview-tab`) and the conversation view
  * (`conversation-view`) build on it.
  *
- * @module dsh-plugin-documd/client/document-frame
+ * @module dsh-plugin-zn-documd/client/document-frame
  */
 
 import type { ReactElement } from 'react'

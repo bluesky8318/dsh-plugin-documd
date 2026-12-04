@@ -1,6 +1,6 @@
-# dsh-plugin-documd
+# dsh-plugin-zn-documd
 
-[![version](https://img.shields.io/badge/version-1.1.0-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.0.0-blue.svg)](CHANGELOG.md)
 [![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.1--rc.5-informational.svg)](README.md#版本兼容务必看)
 [![license](https://img.shields.io/badge/license-GPL--3.0--only-green.svg)](README.md#许可)
 
@@ -10,7 +10,7 @@
 
 English summary: a file preview plugin for DeepSeek Harness, rendering Markdown / code / diagrams with the
 docu.md engine inside a sandboxed iframe served same-origin by the plugin's own host half. Pick the surface
-in the plugin settings (settings → plugins → docu.md, or the "渲染位置" toggle in the view): a "Document"
+in the plugin settings (settings → plugins → Zn docu.md Preview, or the "渲染位置" toggle in the view): a "Document"
 view inside the conversation area (`conversation`, default) or right-sidebar tabs (`sidebar`).
 GPL-3.0-only, because the engine is GPL-3.0-only.
 
@@ -18,7 +18,8 @@ GPL-3.0-only, because the engine is GPL-3.0-only.
 
 | 项目 | 结论 |
 | --- | --- |
-| **1.1.0**（当前正式版） | ✅ ① 版本协议改为 `engines.dsh: ">=0.2.1-rc.5"`，不再钉死 `dsh-tools` 精确版本，新版 dsh（含 0.2.2-rc.5）可直接安装；② 新增 `surface: conversation`：在会话视图区域渲染（会话顶部多一个「文档」视图），右侧栏方式保留，默认走会话视图；③ 新增设置卡片（设置 → 插件 → docu.md）、视图/标签页里的「渲染位置」开关、better-sidebar 文件树右键「用 docu.md 阅读」；④ 「一次打开只响应一个」：文件点击先经过打开入口的判断，轮到 docu.md 时右侧栏不再开标签页；⑤ 点文件自动切到「文档」视图（按 chip 的 DOM 桥，找不到 chip 退回右侧栏）；⑥ 承载重做：一个视图/标签页一个常驻 iframe，换文件原位替换（10–50 ms），首帧占位 + 12 s 看门狗，不再闪白 |
+| **2.0.0**（当前正式版） | ✅ 包名与仓库改为 `dsh-plugin-zn-documd`，中文显示名改为「Zn docu.md 预览」、英文改为「Zn docu.md Preview」；保留 `/docu-preview`、既有 kind 与 localStorage 键，升级不会丢失预览偏好和最近打开记录。旧包需卸载后安装新包，并迁移自定义配置，详见 CHANGELOG |
+| 1.1.0 | ✅ ① 版本协议改为 `engines.dsh: ">=0.2.1-rc.5"`，不再钉死 `dsh-tools` 精确版本，新版 dsh（含 0.2.2-rc.5）可直接安装；② 新增 `surface: conversation`：在会话视图区域渲染（会话顶部多一个「文档」视图），右侧栏方式保留，默认走会话视图；③ 新增设置卡片（设置 → 插件 → docu.md，2.0.0 起为「Zn docu.md 预览」）、视图/标签页里的「渲染位置」开关、better-sidebar 文件树右键「用 docu.md 阅读」；④ 「一次打开只响应一个」：文件点击先经过打开入口的判断，轮到 docu.md 时右侧栏不再开标签页；⑤ 点文件自动切到「文档」视图（按 chip 的 DOM 桥，找不到 chip 退回右侧栏）；⑥ 承载重做：一个视图/标签页一个常驻 iframe，换文件原位替换（10–50 ms），首帧占位 + 12 s 看门狗，不再闪白 |
 | 1.0.1 | ✅ 修复 better-sidebar editor 档位压制（详见 CHANGELOG）；GUI 双向实测：md → documd viewer、其它格式仍归 editor |
 | 1.0.0 | ✅ GUI 全流程手点通过：安装、启动、打开预览、滚动、切换预览方式 |
 | 宿主半边（HTTP + token + 路径约束） | ✅ 130 条单测 + 真 `dsh web` HTTP 请求（200/403 有记录） |
@@ -110,13 +111,19 @@ tab / 会话视图在 `POST /api/session` 里带上自己的 `sessionId`，宿�
 
 ```sh
 # desktop profile（报错里出现的 profile 就走这个）
-dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-documd#v1.1.0
+dsh plugin --profile desktop add github:bluesky8318/dsh-plugin-zn-documd#v2.0.0
 
 # web profile 同理
-dsh plugin --profile web add github:bluesky8318/dsh-plugin-documd#v1.1.0
+dsh plugin --profile web add github:bluesky8318/dsh-plugin-zn-documd#v2.0.0
 
 dsh                    # 起 GUI
 ```
+
+> **从 1.x 升级**：2.0.0 将包名与 Cordis 配置 id 改为 `dsh-plugin-zn-documd`，旧配置不会自动迁移。
+> 先记录旧设置卡片中的自定义值，再执行 `dsh plugin --profile <name> remove dsh-plugin-documd` 和上面的安装命令；
+> 随后在新设置卡片中手动恢复原 `mode` / `surface` / `priority` 等自定义值；配置键不变，例如
+> `auto / conversation / extension` 在新卡片中仍选同一组值。预览路由、kind 与 localStorage 键保持不变，
+> 最近打开记录和「打开方式」选择不会因改名清空。详见 [2.0.0 CHANGELOG](CHANGELOG.md)。
 
 装好后有三个入口，任何一个都能打开文档：
 
@@ -125,18 +132,21 @@ dsh                    # 起 GUI
 2. **文件树右键 → 「用 docu.md 阅读」**（装了 `dsh-better-sidebar` 时出现）；
 3. **预览界面的「打开方式」下拉里选 `docu.md`**（官方文本预览的工具条）。
 
+这些入口里的 **docu.md 指渲染引擎**，所以保留引擎名；插件列表、设置卡片和设置跳转提示使用新的
+「Zn docu.md 预览 / Zn docu.md Preview」品牌名。两者不是漏改，也不是两个插件。
+
 > 默认 `mode: manual`：点文件仍由官方预览 / 其它插件接管。想让**点文件直接出 docu.md**：
-> 打开 **设置 → 插件 → docu.md**，把「文件点击由谁打开」改成 `auto`、档位改成 `extension`
+> 打开 **设置 → 插件 → Zn docu.md 预览**，把「文件点击由谁打开」改成 `auto`、档位改成 `extension`
 > （装了 `dsh-better-sidebar` 时必须 `extension`，见 1.0.1 CHANGELOG），保存即可，不用重启；
 > 等价的手写配置是在 profile 的 `cordis.patch.yml` 加
-> `- id: dsh-plugin-documd / config: { mode: auto, priority: extension }`。
+> `- id: dsh-plugin-zn-documd / config: { mode: auto, priority: extension }`。
 >
 > **渲染位置**（右侧栏 / 会话视图）在同一个设置卡片里改，也可以直接点「文档」视图或 docu.md
 > 标签页工具条上的「渲染位置」开关，见 [渲染位置](#渲染位置右侧栏--会话视图110)。
 
-`#v1.0.0` 是 tag，也可以钉提交：`github:bluesky8318/dsh-plugin-documd#<sha>`（
-v1.0.0 对应提交见 [Releases](https://github.com/bluesky8318/dsh-plugin-documd/releases/tag/v1.0.0) 或
-`git rev-list -n1 v1.0.0`）。
+`#v2.0.0` 是 tag，也可以钉提交：`github:bluesky8318/dsh-plugin-zn-documd#<sha>`（
+v2.0.0 对应提交见 [Releases](https://github.com/bluesky8318/dsh-plugin-zn-documd/releases/tag/v2.0.0) 或
+`git rev-list -n1 v2.0.0`）。
 
 > **仓库里没有 git submodule（0.1.4 起）。** pnpm 装 git 依赖时会执行
 > `git submodule update --init --recursive`，而上游引擎自己的嵌套 submodule 用的是 SSH URL，
@@ -160,7 +170,7 @@ npm run build:release           # tsdown → lib/，并校验 assets/viewer/ 完
 
 ```yaml
 allowBuilds:
-  dsh-plugin-documd: true
+  dsh-plugin-zn-documd: true
 ```
 
 但 0.1.1 起本包没有任何安装期脚本，正常情况下**不需要**这一项。
@@ -220,7 +230,7 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
    视图里可以输入路径 / 点最近打开；工具条上的「在右侧栏打开」= `openResource(address, { kind: 'documd' })`；
 2. **文件树右键「用 docu.md 阅读」**（`dsh-better-sidebar` 的 `registerFileAction`，装了才出现）——
    同样是点名 `kind: 'documd'`，所以 `manual` 下也能用；
-3. **官方「打开方式」下拉**（`ctx.documentPreviews`，本插件注册 id `dsh-plugin-documd/viewer`，
+3. **官方「打开方式」下拉**（`ctx.documentPreviews`，本插件注册 id `dsh-plugin-zn-documd/viewer`，
    `priority: 'builtin'`）——覆盖文本类可渲染扩展名；官方 markdown 预览先注册，所以默认仍是官方；
 4. **本插件 tab 顶部工具条**——列出 `candidates()` 里除自己以外的所有渲染方，
    选中即 `openResource(address, { kind, replaceTab: 当前 tab })`；
@@ -233,8 +243,8 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
 ### 渲染位置：右侧栏 / 会话视图（1.1.0）
 
 ```yaml
-# profile 的 cordis.patch.yml（也可以不改文件：设置 → 插件 → docu.md，或视图/标签页里的「渲染位置」开关）
-- id: dsh-plugin-documd
+# profile 的 cordis.patch.yml（也可以不改文件：设置 → 插件 → Zn docu.md 预览，或视图/标签页里的「渲染位置」开关）
+- id: dsh-plugin-zn-documd
   config:
     mode: auto              # 点文件直接出 docu.md（manual 则从入口打开）
     surface: conversation   # 默认；sidebar = 始终在右侧栏，且不注册「文档」视图
@@ -282,11 +292,11 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
 
 ### 彻底关掉本插件
 
-1. 最彻底：`dsh plugin --profile <name> remove dsh-plugin-documd`（或从 profile 的 bundles 里删掉）；
+1. 最彻底：`dsh plugin --profile <name> remove dsh-plugin-zn-documd`（或从 profile 的 bundles 里删掉）；
 2. 只停用渲染：在 profile 的 `cordis.patch.yml`（或 settings 面板）把本行配置改成
    ```yaml
-   - id: dsh-plugin-documd
-     name: dsh-plugin-documd
+   - id: dsh-plugin-zn-documd
+     name: dsh-plugin-zn-documd
      config:
        mode: off
    ```
@@ -299,11 +309,11 @@ dsh 的 tab 竞争规则（来自 asar 内 `sidebar-right` 实现）：
 浏览器（dsh client 半边）
   ctx.sidebarRightTabs.register({id, kind, patterns, priority:<配置档位>, title, canOpen})
   ctx.slots.register('sidebar.right.pane.tab', {key: <id>, locale, inject}) → React 组件
-  ctx.documentPreviews.register({ id:'dsh-plugin-documd/viewer', priority:'builtin', extensions })
+  ctx.documentPreviews.register({ id:'dsh-plugin-zn-documd/viewer', priority:'builtin', extensions })
   （mode ≠ off 且 surface: conversation；改 surface 时单独注册/注销，不动其它注册）
   ctx.slots.register('conversation.view', { id:'documd', order:30, label:() => t('view.title') }) → 「文档」视图
-  ctx.slots.register('plugins.bundle.config', { key:'dsh-plugin-documd' })  → 设置 → 插件 → docu.md 卡片
-  ctx.get('betterSidebar').registerFileAction({ id:'dsh-plugin-documd:read' })  → 文件树右键（可选）
+  ctx.slots.register('plugins.bundle.config', { key:'dsh-plugin-zn-documd' })  → 设置 → 插件 → Zn docu.md 预览 卡片
+  ctx.get('betterSidebar').registerFileAction({ id:'dsh-plugin-zn-documd:read' })  → 文件树右键（可选）
         │  POST /docu-preview/api/session   （地址 + 所在会话 sessionId → 一次性 token + 分类 + 主题）
         │  GET  /docu-preview/api/file      （按 token 读文本）
         ▼
@@ -393,7 +403,7 @@ npm run dev:viewer          # http://127.0.0.1:4318
 
 ```sh
 # 把 dev/cordis.yml 里的 name 改成你机器上的绝对路径，且必须是 file:// URL
-pnpm dsh web --patch /absolute/path/to/dsh-plugin-documd/dev/cordis.yml
+pnpm dsh web --patch /absolute/path/to/dsh-plugin-zn-documd/dev/cordis.yml
 ```
 
 要测浏览器半边（tab 注册），必须把包装进 profile（client-modules 按包名发现 `dsh.client`）。

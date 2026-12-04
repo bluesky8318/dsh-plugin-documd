@@ -23,7 +23,7 @@
  * If the service instance cannot be wrapped, nothing happens here and the
  * tab-side hand-off (`preview-tab`) remains the only path.
  *
- * @module dsh-plugin-documd/client/open-redirect
+ * @module dsh-plugin-zn-documd/client/open-redirect
  */
 
 import type { Context } from '@deepseek-ai/cordis'

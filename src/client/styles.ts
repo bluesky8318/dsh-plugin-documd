@@ -5,7 +5,7 @@
  * `dm-` prefix rather than a root element. Colours are host theme aliases;
  * geometry follows the host's 12/13/14px type scale.
  *
- * @module dsh-plugin-documd/client/styles
+ * @module dsh-plugin-zn-documd/client/styles
  */
 
 import { PLUGIN_ID } from '../shared/contract'

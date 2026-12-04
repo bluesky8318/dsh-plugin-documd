@@ -14,7 +14,7 @@
  * The module is React-aware only through `useSyncExternalStore`; everything
  * else is plain state so the policy is unit-tested without a DOM.
  *
- * @module dsh-plugin-documd/client/conversation-store
+ * @module dsh-plugin-zn-documd/client/conversation-store
  */
 
 import { useSyncExternalStore } from 'react'
@@ -28,7 +28,10 @@ export interface ConversationDocument {
 /** How many recent documents are kept per session. */
 export const RECENT_LIMIT = 20
 
-/** localStorage key prefix; one JSON record per session. */
+/**
+ * localStorage key prefix; one JSON record per session.
+ * Keep the original prefix after the package rename so recent documents survive upgrades.
+ */
 export const CONVERSATION_STORAGE_PREFIX = 'dsh.documd.conversation.'
 
 interface Entry {

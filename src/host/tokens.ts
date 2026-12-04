@@ -6,7 +6,7 @@
  * document path, expire after `tokenTtlMs`, and are revoked when the tab closes
  * or the plugin unloads — the viewer never holds a session credential.
  *
- * @module dsh-plugin-documd/host/tokens
+ * @module dsh-plugin-zn-documd/host/tokens
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'

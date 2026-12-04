@@ -10,7 +10,7 @@
  * view's toolbar and in the sidebar tab's, so the render location is one click
  * away from both places it affects.
  *
- * @module dsh-plugin-documd/client/settings-card
+ * @module dsh-plugin-zn-documd/client/settings-card
  */
 
 import type { ReactElement } from 'react'
